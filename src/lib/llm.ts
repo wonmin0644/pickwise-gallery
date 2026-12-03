@@ -1,8 +1,28 @@
 import {Analysis,CATEGORIES,Photo,Policy,validateAnalyses,enabledRules} from './core';
 
-export type LlmConfig = {apiKey:string;model:string;endpoint:string};
-export const DEFAULT_CONFIG: LlmConfig = {apiKey:'',model:'gpt-5.6-luna',endpoint:'https://api.openai.com/v1/responses'};
-const schema={type:'object',properties:{items:{type:'array',items:{type:'object',properties:{id:{type:'string'},category:{type:'string',enum:CATEGORIES},proposal:{type:'string',enum:['keep','remove','review']},reason:{type:'string'},deleteRuleIds:{type:'array',items:{type:'string'}},protectRuleIds:{type:'array',items:{type:'string'}}},required:['id','category','proposal','reason','deleteRuleIds','protectRuleIds'],additionalProperties:false}}},required:['items'],additionalProperties:false};
+export type LlmConfig = {bridgeUrl:string;bridgeToken:string;model:string};
+export const DEFAULT_CONFIG:LlmConfig={bridgeUrl:process.env.EXPO_PUBLIC_PICKWISE_BRIDGE_URL||'',bridgeToken:'',model:''};
+export type ChatGptModel={slug:string;display_name:string};
+export type BridgeStatus={connected:boolean;email?:string;creditsConfirmed:boolean;planEnabled:boolean;blocked?:string};
+export function bridgeUrl(value:string){
+ const u=new URL(value.trim());
+ const h=u.hostname;
+ const octets=h.split('.').map(Number);
+ const privateV4=octets.length===4&&octets.every(x=>Number.isInteger(x)&&x>=0&&x<=255)&&(octets[0]===10||octets[0]===127||octets[0]===192&&octets[1]===168||octets[0]===172&&octets[1]>=16&&octets[1]<=31);
+ if(u.protocol!=='http:'||!privateV4||u.username||u.password||u.search||u.hash||u.pathname!=='/')throw new Error('PC 연결 주소는 같은 Wi-Fi의 사설 IP 주소여야 함. 예: http://192.168.0.10:8787');
+ return u.origin;
+}
+export async function bridgeRequest(config:LlmConfig,path:string,body?:unknown,signal?:AbortSignal){
+ if(!['/pair','/session','/models','/analyze'].includes(path))throw new Error('지원하지 않는 PC 요청임.');
+ if(path!=='/pair'&&!config.bridgeToken)throw new Error('설정에서 PC 연결 코드를 입력해 주세요.');
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),path==='/analyze'?120000:30000);
+ const cancel=()=>controller.abort();signal?.addEventListener('abort',cancel);if(signal?.aborted)cancel();
+ try{
+  const response=await fetch(bridgeUrl(config.bridgeUrl)+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(config.bridgeToken?{Authorization:`Bearer ${config.bridgeToken}`}:{})},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:controller.signal});
+  const result=await response.json();if(!response.ok)throw new Error(typeof result.error==='string'?result.error:'PC 연결 오류. PC 창과 같은 Wi-Fi 연결을 확인해 주세요.');return result;
+ }finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel);}
+}
+export const schema={type:'object',properties:{items:{type:'array',items:{type:'object',properties:{id:{type:'string'},category:{type:'string',enum:CATEGORIES},proposal:{type:'string',enum:['keep','remove','review']},reason:{type:'string'},deleteRuleIds:{type:'array',items:{type:'string'}},protectRuleIds:{type:'array',items:{type:'string'}}},required:['id','category','proposal','reason','deleteRuleIds','protectRuleIds'],additionalProperties:false}}},required:['items'],additionalProperties:false};
 export function analysisPrompt(policy:Policy) {
   return `You assist with a PERSONAL PHOTO LIBRARY. You can only RECOMMEND. Never execute actions.
 Follow the user's policy, but favor REVIEW when future usefulness or context is unclear. Never infer that a receipt, research result, legal document, or personal memory is unneeded just from appearance.
@@ -22,23 +42,18 @@ export function parseResponse(body:unknown):unknown {
   if(!text) throw new Error('AI가 분석 결과를 반환하지 않았음. 모델 이름·권한을 확인해 주세요.');
   try{return JSON.parse(text);}catch{throw new Error('AI 응답을 해석하지 못했음. 결과를 자동 적용하지 않았음.');}
 }
-export async function analyzeBatch(photos:Photo[],images:Record<string,string>,policy:Policy,config:LlmConfig,signal?:AbortSignal):Promise<Analysis[]> {
-  if(!config.apiKey.trim()) throw new Error('설정에서 본인 API 키를 입력해 주세요.');
-  if(!config.model.trim()) throw new Error('모델 이름을 입력해 주세요.');
-  const endpoint=new URL(config.endpoint);
-  if(endpoint.protocol!=='https:'||endpoint.hostname!=='api.openai.com'||endpoint.pathname!=='/v1/responses') throw new Error('이 버전은 OpenAI 공식 HTTPS API만 지원함.');
-  const content:Record<string,unknown>[]=[{type:'input_text',text:analysisPrompt(policy)}];
-  for(const p of photos) {
-    const image=images[p.id]; if(!image) continue;
-    content.push({type:'input_text',text:JSON.stringify({id:p.id,createdAt:p.createdAt?new Date(p.createdAt).toISOString():null,width:p.width,height:p.height,favorite:!!p.favorite})});
-    content.push({type:'input_image',image_url:image,detail:'low'});
-  }
-  const controller=new AbortController(); const timeout=setTimeout(()=>controller.abort(),90000);
-  const onAbort=()=>controller.abort();signal?.addEventListener('abort',onAbort);
-  try {
-    const response=await fetch(endpoint.toString(),{method:'POST',headers:{Authorization:`Bearer ${config.apiKey.trim()}`,'Content-Type':'application/json'},body:JSON.stringify({model:config.model.trim(),input:[{role:'user',content}],text:{format:{type:'json_schema',name:'photo_review',strict:true,schema}},max_output_tokens:1800,...(config.model.trim()==='gpt-5.6-luna'?{reasoning:{effort:'none'}}:{}),store:false}),signal:controller.signal});
-    const body=await response.json();
-    if(!response.ok) throw new Error(response.status===401?'API 키가 유효하지 않거나 권한이 없음.':response.status===429?'API 사용 한도·잔액을 확인해 주세요.':`분석 API 오류 (${response.status}): ${String(body?.error?.message??'요청 실패').slice(0,180)}`);
-    return validateAnalyses(parseResponse(body),photos.map(p=>p.id));
-  } finally {clearTimeout(timeout);signal?.removeEventListener('abort',onAbort);}
+export function analysisRequest(photos:Photo[],images:Record<string,string>,policy:Policy,model:string){
+ const content:Record<string,unknown>[]=[{type:'input_text',text:analysisPrompt(policy)}];
+ for(const p of photos){
+  const image=images[p.id];if(!image)continue;
+  content.push({type:'input_text',text:JSON.stringify({id:p.id,createdAt:p.createdAt?new Date(p.createdAt).toISOString():null,width:p.width,height:p.height,favorite:!!p.favorite})});
+  content.push({type:'input_image',image_url:image,detail:'low'});
+ }
+ return {model,input:[{role:'user',content}],text:{format:{type:'json_schema',name:'photo_review',strict:true,schema}},store:false,stream:true};
+}
+export async function analyzeBatch(photos:Photo[],images:Record<string,string>,policy:Policy,config:LlmConfig,signal?:AbortSignal):Promise<Analysis[]>{
+ if(!config.model.trim())throw new Error('설정에서 PC 연결 확인 후 모델을 선택해 주세요.');
+ const batch=photos.map(({id,width,height,createdAt})=>({id,width,height,createdAt,image:images[id]}));
+ const result=await bridgeRequest(config,'/analyze',{photos:batch,policy,model:config.model},signal);
+ return validateAnalyses(result,photos.map(p=>p.id));
 }

@@ -17,7 +17,7 @@ echo [2/3] Sign in with the same Expo account as Expo Go on your iPhone.
 echo Enter your password only in the official Expo prompt, not in AI chat.
 call npx expo login
 if errorlevel 1 goto failed
-echo [3/3] Starting Pickwise. Keep this window open and scan the QR on iPhone.
+echo [3/3] Starting Pickwise 1.2. Complete ChatGPT sign-in on the PC page, then scan the Expo QR.
 call start-windows.cmd
 exit /b %errorlevel%
 :neednode

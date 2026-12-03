@@ -54,3 +54,9 @@ yarn-error.*
 dist-ios/
 .openai/
 .env*
+
+# Defensive exclusions for any local ChatGPT connection exports
+.pickwise-local/
+accounts.dpapi
+accounts.json
+*.dpapi

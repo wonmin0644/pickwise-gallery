@@ -12,7 +12,7 @@ if not exist node_modules (
   if errorlevel 1 goto failed
 )
 echo Expo may ask to install its tunnel helper. Keep the connection code private.
-call npx expo start --tunnel
+call node --import tsx scripts/start.ts --tunnel
 goto end
 :failed
 echo Setup failed. Check the error above.
