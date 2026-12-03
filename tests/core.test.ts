@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DEFAULT_POLICY,Photo,Analysis,guardedDecision,validateAnalyses,groupPhotos,resolveGroup,deletionCandidates,nativeDeletionIds,hamming,pixelFingerprint,clonePolicy,normalizePolicy,requiresAi,wantsDuplicates,demoAnalysis,suggestedKeptIds} from '../src/lib/core';
+import {DEFAULT_POLICY as APP_DEFAULT_POLICY,applyCleanupLevel,Photo,Analysis,guardedDecision,validateAnalyses,groupPhotos,resolveGroup,deletionCandidates,nativeDeletionIds,hamming,pixelFingerprint,clonePolicy as cloneAppPolicy,normalizePolicy,requiresAi,wantsDuplicates,demoAnalysis,suggestedKeptIds} from '../src/lib/core';
 import {analyzeBatch,DEFAULT_CONFIG,parseResponse,analysisPrompt,analysisRequest} from '../src/lib/llm';
+// These existing checks exercise the explicitly selected conservative profile.
+const DEFAULT_POLICY=applyCleanupLevel(APP_DEFAULT_POLICY,'conservative');
+DEFAULT_POLICY.deleteRules.find(r=>r.id==='delete-screenshots')!.enabled=false;
+const clonePolicy=(p=DEFAULT_POLICY)=>cloneAppPolicy(p);
 const now=Date.parse('2026-12-02T12:00:00Z');
 const photo=(id='a',extra:Partial<Photo>={}):Photo=>({id,uri:'file:///photo.jpg',filename:'photo.jpg',width:1200,height:900,source:'library',assetId:`asset-${id}`,createdAt:now-60*86400000,...extra});
 const analysis=(extra:Partial<Analysis>={}):Analysis=>({id:'a',category:'shopping',proposal:'remove',reason:'오래된 쇼핑 캡처',deleteRuleIds:['delete-temporary'],protectRuleIds:[],...extra});

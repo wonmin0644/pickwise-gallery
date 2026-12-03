@@ -20,7 +20,7 @@ async function main(){
  const bridge=createBridge(accounts);
  await new Promise<void>((resolve,reject)=>{bridge.server.once('error',reject);bridge.server.listen(port,'0.0.0.0',()=>resolve());});
  const url='http://127.0.0.1:'+port;
- console.log('\nPickwise 1.2 - ChatGPT plan connection (no API key)');
+ console.log('\nPickwise 1.3 - ChatGPT plan connection (no API key)');
  console.log('PC login page: '+url);
  console.log('iPhone PC address: http://'+host+':'+port);
  console.log('iPhone pairing code: '+bridge.pairingCode()+' (10 minutes, one use)');
