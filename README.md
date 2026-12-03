@@ -4,14 +4,20 @@
 
 **Windows PC + iPhone에서 Expo Go로 실행하는 과제용 초기 버전임.** 앱스토어에 배포한 독립 앱은 아님. 영상·특정 인물 식별·보관함 전체 자동 실행은 지원하지 않음.
 
+## 처음 사용하는 경우
+
+| 원하는 방식 | 열 파일 |
+|---|---|
+| 직접 따라 하기 | [짧은 사용자 설명서](QUICK_START_KO.md) |
+| 내 AI에게 설치 맡기기 | [LLM에 첨부할 MD](LLM_SETUP_KO.md) |
+| 오류 원인과 보안 설명 확인 | [상세 안내](docs/START_HERE.md) |
+
 ## 실행 방법
 
-1. Windows에 [Node.js LTS](https://nodejs.org/)를 설치하고, iPhone에 [Expo Go](https://apps.apple.com/kr/app/expo-go/id982107779)를 설치함.
-2. 이 저장소의 **Code → Download ZIP**으로 실행용 사본을 받아 압축을 풂. 저장소 자체는 교수님 템플릿의 **Use this template**으로 생성되었음.
-3. PC와 iPhone을 같은 Wi-Fi에 연결하고 `start-windows.cmd`를 실행함. 처음에는 의존성을 설치하므로 시간이 걸림.
-4. 표시되는 QR을 iPhone 카메라로 열어 Expo Go에서 실행함. Expo 로그인이 필요한 환경에서는 PC와 iPhone에 같은 계정을 사용함.
-5. 먼저 **예제 보관함 체험 → 예제 분석 시작**으로 화면을 확인함. 이 모드에는 API 키와 개인 사진이 필요 없음.
-6. 실제 분석은 **설정**에 본인 OpenAI API 키와 사용 가능한 이미지 모델을 입력한 뒤 사진을 불러와 진행함. 키를 채팅이나 소스에 넣지 않음.
+1. [짧은 설명서의 다운로드 표](QUICK_START_KO.md#1-아래-3개-준비)에서 Node.js LTS, Expo Go, 앱 ZIP을 준비하고 압축을 풂.
+2. 처음에는 `setup-windows.cmd`를 실행함. 패키지를 설치하고 iPhone과 같은 Expo 계정으로 로그인한 뒤 서버를 시작함. 계정이 없으면 본인이 생성함.
+3. PC와 iPhone을 같은 Wi-Fi에 연결하고, 표시된 QR을 iPhone 카메라로 열어 Expo Go에서 실행함. 다음부터는 `start-windows.cmd`만 실행함.
+4. **예제 보관함 체험 → 예제 분석 시작**으로 확인함. 실제 사진 분석에 필요한 API 키는 이후 앱 설정에 직접 입력함.
 
 상세 안내 및 연결 문제 해결: [처음 시작하기](docs/START_HERE.md).
 
