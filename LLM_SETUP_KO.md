@@ -1,10 +1,10 @@
-# Pickwise 1.3 설치·문제 해결을 맡기는 지시문
+# Pickwise 1.4 설치·문제 해결을 맡기는 지시문
 
 이 파일을 사용자의 LLM에 첨부하고 “내 Windows PC에 설치하고 iPhone 연결을 도와줘”라고 요청함.
 
 ## 목적
 
-공개 코드 https://github.com/wonmin0644/pickwise-gallery 의 Pickwise 1.3를 Windows PC + iPhone Expo Go에서 실행함. 공식 Sign in with ChatGPT의 오픈소스·로컬 앱 방식으로 사용자의 Plus 포함 사용량을 연결함. API 키·API 결제 경로는 제거된 버전임.
+공개 코드 https://github.com/wonmin0644/pickwise-gallery 의 Pickwise 1.4를 Windows PC + iPhone Expo Go에서 실행함. 공식 Sign in with ChatGPT의 오픈소스·로컬 앱 방식으로 사용자의 Plus 포함 사용량을 연결함. API 키·API 결제 경로는 제거된 버전임.
 
 ## 진행 원칙
 
@@ -39,3 +39,12 @@
 OAuth 인증 정보는 PC 사용자 전용 Pickwise 폴더에 저장하며 Windows DPAPI로 암호화함. iPhone에는 임시 PC 세션만 저장함. 소스·ZIP·로그·화면 녹화에 토큰을 포함하지 않음. 사진은 PC 메모리에서만 처리함. 실제 OpenAI 계정 연결과 Windows DPAPI·iPhone 원본 삭제는 사용자 환경에서 확인해야 함.
 
 설치 안내·구현의 세부 내용은 수업 노트북 범위 밖임. 제출 관련 사항은 README와 docs/SUBMISSION_CHECKLIST.md를 참고함.
+
+## 1.4 사용 중 업데이트·진단 보조
+
+- 기존 PC 실행을 종료하고 새 전체 소스 폴더에서 시작함. 기존 Node.js·Expo Go를 재설치하지 않음. 새 폴더의 패키지는 `setup-windows.cmd`로 설치함.
+- PC 페이지와 iPhone 상단 버전이 모두 1.4인지 확인함. 이전 QR·PC 중계에 연결된 상태를 새 버전 시험으로 기록하지 않음.
+- 5–10장부터 시험하고 준비·전송 요청·결과 수신 수를 구분함. 결과가 없다는 안내를 AI의 보수적 판단으로 해석하지 않음.
+- 기준은 하단 ‘기준 상담’에서 AI 질문·답변 → 변경안 확인·적용 → 재분석 순서로 조정함. 상담에는 사진이 자동 첨부되지 않으며 사용자 승인 없이 제안을 적용하지 않음.
+- 진단 JSON에는 사진·대화·인증 정보가 없음. 일반 결과 JSON에는 파일명·기준 등이 있으므로 무조건 공개하지 않음.
+- 자세한 절차는 `docs/UPDATE_1_4.md`를 우선 확인함. 실제 계정·실기기 결과를 관찰하기 전 성공으로 보고하지 않음.

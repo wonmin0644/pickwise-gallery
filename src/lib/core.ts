@@ -4,13 +4,14 @@ export type Photo = {
   id:string; uri:string; filename:string; width:number; height:number;
   source:'demo'|'library'|'import'; assetId?:string; createdAt?:number;
   favorite?:boolean; protected?:boolean; livePhoto?:boolean; deletionBlockedReason?:string; bytes?:number; digest?:string;
-  dhash?:string; meanColor?:number[]; colorGrid?:number[]; analysisError?:string;
+  dhash?:string; meanColor?:number[]; colorGrid?:number[]; analysisError?:string;preparationWarnings?:string[];
 };
 export type Rule = {id:string; name:string; text:string; enabled:boolean; kind:'content'|'duplicates'; template?:'temporary'|'screenshots'|'documents'|'people'|'clutter'};
 export type CleanupLevel='cleanup'|'balanced'|'conservative';
 export type Policy = {schemaVersion:3; cleanupLevel:CleanupLevel; deleteRules:Rule[]; protectRules:Rule[]; instruction:string; protectRecent:boolean; ageDays:number};
 export type Analysis = {id:string; category:Category; proposal:Choice; reason:string; deleteRuleIds:string[]; protectRuleIds:string[]};
-export type Decision = {choice:Choice; reason:string; category:Category; manuallySet?:boolean; protectedByRule?:boolean;overrideProtection?:boolean};
+export type ReviewCause='image_unreadable'|'not_analyzed'|'invalid_ai_response'|'no_rule_match'|'ai_review'|'duplicate_selection'|'missing_date'|'source_unavailable';
+export type Decision = {choice:Choice; reason:string; category:Category; manuallySet?:boolean; protectedByRule?:boolean;overrideProtection?:boolean;reviewCause?:ReviewCause};
 export type Group = {id:string; photoIds:string[]; kind:'exact'|'similar'};
 export const CATEGORIES:Category[]=['shopping','parking','event','receipt','research','document','people','landscape','other'];
 export const CATEGORY_NAMES:Record<Category,string>={shopping:'쇼핑·메뉴',parking:'주차·위치',event:'일정·안내',receipt:'영수증',research:'연구 자료',document:'문서·증빙',people:'인물·추억',landscape:'풍경',other:'기타'};
@@ -100,23 +101,23 @@ export function validateAnalyses(raw:unknown,allowedIds:string[]):Analysis[]{
 }
 export function guardedDecision(photo:Photo,a:Analysis|undefined,p:Policy,now=Date.now()):Decision{
  const category=a?.category??'other';
- if(photo.deletionBlockedReason)return {choice:'review',reason:photo.deletionBlockedReason,category,protectedByRule:true};
+ if(photo.deletionBlockedReason)return {choice:'review',reason:photo.deletionBlockedReason,category,protectedByRule:true,reviewCause:'source_unavailable'};
  if(photo.favorite||photo.protected)return {choice:'keep',reason:photo.favorite?'즐겨찾기 보호':'개별 보호 또는 원본 형식 보호',category};
  if(p.protectRecent){
-  if(!photo.createdAt||!Number.isFinite(photo.createdAt))return {choice:'review',reason:'촬영일 미확인. 최근 사진 보호를 판정할 수 없음.',category,protectedByRule:true};
+  if(!photo.createdAt||!Number.isFinite(photo.createdAt))return {choice:'review',reason:'촬영일 미확인. 최근 사진 보호를 판정할 수 없음.',category,protectedByRule:true,reviewCause:'missing_date'};
   if((now-photo.createdAt)/86400000<p.ageDays)return {choice:'keep',reason:`최근 ${p.ageDays}일 이내 사진 보호`,category,protectedByRule:true};
  }
- if(!a)return {choice:'review',reason:photo.analysisError||'분석 결과가 없어 직접 확인이 필요함',category,protectedByRule:requiresAi(p)};
+ if(!a)return {choice:'review',reason:photo.analysisError||'아직 AI 분석 결과가 없음. 이 항목은 AI가 보류한 결과가 아님.',category,protectedByRule:requiresAi(p),reviewCause:photo.analysisError?'image_unreadable':'not_analyzed'};
  const validDelete=enabledRules(p.deleteRules).filter(r=>r.kind==='content').map(r=>r.id),validProtect=enabledRules(p.protectRules).map(r=>r.id);
- if(a.deleteRuleIds.some(id=>!validDelete.includes(id))||a.protectRuleIds.some(id=>!validProtect.includes(id)))return {choice:'review',reason:'AI가 선택하지 않은 기준을 반환하여 재확인이 필요함',category,protectedByRule:true};
+ if(a.deleteRuleIds.some(id=>!validDelete.includes(id))||a.protectRuleIds.some(id=>!validProtect.includes(id)))return {choice:'review',reason:'AI 응답에 현재 사용하지 않는 기준 ID가 있어 적용하지 않았음.',category,protectedByRule:true,reviewCause:'invalid_ai_response'};
  const protect=enabledRules(p.protectRules).find(r=>a.protectRuleIds.includes(r.id)||templateMatches(r,category));
  if(protect)return {choice:'keep',reason:`보호 기준: ${protect.name}`,category,protectedByRule:true};
  const matched=enabledRules(p.deleteRules).find(r=>r.kind==='content'&&a.deleteRuleIds.includes(r.id)&&(p.cleanupLevel==='cleanup'||!r.template||r.template==='clutter'||templateMatches(r,category)));
  if(a.proposal==='remove'||p.cleanupLevel==='cleanup'&&a.proposal==='review'&&matched){
-  if(!matched)return {choice:'review',reason:'선택한 삭제 기준과의 일치가 확인되지 않았음',category};
+  if(!matched)return {choice:'review',reason:'선택한 삭제 기준과의 일치가 확인되지 않았음',category,reviewCause:'no_rule_match'};
   return {choice:'remove',reason:`${matched.name}: ${a.reason}`,category};
  }
- return {choice:a.proposal,reason:a.reason,category};
+ return {choice:a.proposal,reason:a.reason,category,reviewCause:a.proposal==='review'?'ai_review':undefined};
 }
 export function isProtected(photo:Photo,decision?:Decision){
  if(photo.deletionBlockedReason)return true;
@@ -124,7 +125,7 @@ export function isProtected(photo:Photo,decision?:Decision){
  return !!(photo.favorite||photo.protected||decision?.protectedByRule);
 }
 export function manualDecision(photo:Photo,choice:Choice,previous?:Decision):Decision{
- return {choice,reason:choice==='remove'?'사용자가 직접 삭제 후보로 지정함 (자동 보호보다 우선)':'사용자가 직접 '+(choice==='keep'?'보관으로':'확인 필요로')+' 지정함',category:previous?.category??'other',manuallySet:true,protectedByRule:false,overrideProtection:choice==='remove'};
+ return {choice,reason:choice==='remove'?'사용자가 직접 삭제 후보로 지정함 (자동 보호보다 우선)':'사용자가 직접 '+(choice==='keep'?'보관으로':'확인 필요로')+' 지정함',category:previous?.category??'other',manuallySet:true,protectedByRule:false,overrideProtection:choice==='remove',reviewCause:undefined};
 }
 export function applyCleanupLevel(policy:Policy,cleanupLevel:CleanupLevel):Policy{
  const p=clonePolicy(policy);p.cleanupLevel=cleanupLevel;p.protectRecent=cleanupLevel==='conservative';
@@ -162,3 +163,10 @@ export function dateRange(start:string,end:string){
  const next=new Date(b.getFullYear(),b.getMonth(),b.getDate()+1);return {startMs:a.getTime(),endExclusiveMs:next.getTime()};
 }
 export function isInDateRange(timestamp:number|undefined,range:{startMs:number;endExclusiveMs:number}){return typeof timestamp==='number'&&Number.isFinite(timestamp)&&timestamp>=range.startMs&&timestamp<range.endExclusiveMs;}
+
+export class AnalysisResponseError extends Error{readonly code='invalid_ai_response';}
+export function completeAnalyses(raw:unknown,ids:string[]):Analysis[]{
+ let valid:Analysis[];try{valid=validateAnalyses(raw,ids);}catch{throw new AnalysisResponseError('AI 응답에 사진별 items 목록이 없어 적용하지 않았음.');}const items=(raw as {items?:unknown[]})?.items;
+ if(!Array.isArray(items)||items.length!==ids.length||valid.length!==ids.length)throw new AnalysisResponseError(`AI 응답을 적용하지 않았음: 입력 ${ids.length}장 중 유효한 결과 ${valid.length}장. 누락·중복·ID 또는 응답 형식을 확인해야 함.`);
+ return valid;
+}

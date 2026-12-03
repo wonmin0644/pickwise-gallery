@@ -17,6 +17,7 @@ const mockKeys:typeof fetch=async url=>new Response(JSON.stringify(String(url).i
 const batch={photos:[{id:'a',width:100,height:100,createdAt:1700000000000,image:'data:image/jpeg;base64,AAAA'}],policy:DEFAULT_POLICY,model:'fixture-model'};
 const output={items:[{id:'a',category:'shopping',proposal:'remove',reason:'예제',deleteRuleIds:['delete-temporary'],protectRuleIds:[]}]};
 function stream(events:unknown[],chunked=false){const text=events.map(e=>'data: '+JSON.stringify(e)+'\r\n\r\n').join('');const bytes=new TextEncoder().encode(text);return new Response(chunked?new ReadableStream({start(c){for(let i=0;i<bytes.length;i+=7)c.enqueue(bytes.slice(i,i+7));c.close();}}):text,{headers:{'Content-Type':'text/event-stream'}});}
+const planComplete=()=>stream([{type:'response.completed',response:{output_text:JSON.stringify({items:output.items.map(a=>({...a,id:'P001'}))})}}],true);
 const complete=()=>stream([{type:'response.completed',response:{output_text:JSON.stringify(output)}}],true);
 async function vault(fetcher:typeof fetch=mockKeys){const dir=await mkdtemp(join(tmpdir(),'pickwise-test-'));const a=new OAuthAccounts(dir,fetcher);await a.load();return {a,dir,close:()=>rm(dir,{recursive:true,force:true})};}
 function signed(a:OAuthAccounts){a.vault.accounts=[{clientId:'oaiapp_fixture',subject:'fixture-sub',email:'fixture@example.invalid',accessToken:'fixture-oauth-token',refreshToken:'fixture-refresh',expiresAt:Date.now()+3600000,scopes:[DIRECT_SCOPE]}];a.vault.active='oaiapp_fixture';}
@@ -39,7 +40,7 @@ test('stream parser handles split CRLF and only accepts completed output',async(
 test('usage limit failure after output does not apply partial results',async()=>{await assert.rejects(completedResponse(stream([{type:'response.output_text.delta',delta:JSON.stringify(output)},{type:'response.failed',response:{error:{code:'subscription_sharing_usage_limit_exceeded'}}}])),(e:unknown)=>e instanceof PublicError&&e.status===429&&/중단/.test(e.message));});
 test('OAuth model catalog uses account visibility and original ordering',async()=>{const m=await listModels('fixture',async(url)=>{assert.equal(String(url),RESOURCE+'/models');return new Response(JSON.stringify({models:[{slug:'a',display_name:'A',visibility:'list'},{slug:'hidden',display_name:'Hidden',visibility:'hide'},{slug:'b',display_name:'B',visibility:'list'}]}));});assert.deepEqual(m.map(x=>x.slug),['a','b']);});
 test('plan request uses OAuth bearer, streams and never retries or falls back to paid API',async()=>{let calls=0;let payload:any;const f:typeof fetch=async(url,init)=>{calls++;assert.equal(String(url),RESOURCE+'/responses');assert.equal((init?.headers as Record<string,string>).Authorization,'Bearer fixture-oauth-token');payload=JSON.parse(String(init?.body));return new Response(JSON.stringify({error:{code:'subscription_sharing_usage_limit_exceeded'}}),{status:429});};await assert.rejects(analyzeWithPlan(batch,'fixture-oauth-token',[{slug:'fixture-model',display_name:'Fixture'}],new AbortController().signal,f));assert.equal(calls,1);assert.equal(payload.stream,true);assert.equal(payload.store,false);assert.equal(payload.max_output_tokens,undefined);assert.equal(payload.service_tier,undefined);});
-test('successful plan analysis validates IDs before returning candidates',async()=>{const r=await analyzeWithPlan(batch,'fixture',[{slug:'fixture-model',display_name:'Fixture'}],new AbortController().signal,async()=>complete());assert.equal(r.items.length,1);await assert.rejects(analyzeWithPlan(batch,'fixture',[],new AbortController().signal,async()=>{throw new Error('must not call');}));});
+test('successful plan analysis validates IDs before returning candidates',async()=>{const r=await analyzeWithPlan(batch,'fixture',[{slug:'fixture-model',display_name:'Fixture'}],new AbortController().signal,async()=>planComplete());assert.equal(r.items.length,1);await assert.rejects(analyzeWithPlan(batch,'fixture',[],new AbortController().signal,async()=>{throw new Error('must not call');}));});
 test('HTTP bridge enforces CSRF, one-use pairing, credits confirmation and session secrecy',async()=>{
  const v=await vault();const b=createBridge(v.a);await new Promise<void>(r=>b.server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+(b.server.address() as {port:number}).port;
  const post=(path:string,body:unknown,headers:Record<string,string>={})=>fetch(url+path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)});
@@ -64,7 +65,7 @@ test('HTTP photo analysis traverses only the paired OAuth plan route and stops o
  const upstream:typeof fetch=async(url,init)=>{
   assert.equal((init?.headers as Record<string,string>).Authorization,'Bearer fixture-oauth-token');
   if(String(url)===RESOURCE+'/models')return new Response(JSON.stringify({models:[{slug:'fixture-model',display_name:'Fixture',visibility:'list'}]}));
-  assert.equal(String(url),RESOURCE+'/responses');call++;if(fail)return stream([{type:'response.failed',response:{error:{code:'subscription_sharing_usage_limit_exceeded'}}}]);return complete();
+  assert.equal(String(url),RESOURCE+'/responses');call++;if(fail)return stream([{type:'response.failed',response:{error:{code:'subscription_sharing_usage_limit_exceeded'}}}]);return planComplete();
  };
  const v=await vault();signed(v.a);const b=createBridge(v.a,upstream);await new Promise<void>(r=>b.server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+(b.server.address() as {port:number}).port;
  const post=(path:string,body:unknown,headers:Record<string,string>={})=>fetch(url+path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)});
@@ -75,5 +76,48 @@ test('HTTP photo analysis traverses only the paired OAuth plan route and stops o
   const success=await post('/analyze',batch,auth);assert.equal(success.status,200);assert.deepEqual(await success.json(),output);
   fail=true;const failed=await post('/analyze',batch,auth);assert.equal(failed.status,429);assert.match((await failed.json()).error,/중단/);assert.equal(call,2);
   const status=await (await fetch(url+'/session',{headers:auth})).json();assert.match(status.blocked,/중단/);assert.equal(status.access_token,undefined);
+ }finally{b.close();await new Promise<void>(r=>b.server.close(()=>r()));await v.close();}
+});
+
+test('HTTP coach requires pairing and credit confirmation, shares inference lock, and cancels on revocation',async()=>{
+ let started!:()=>void;const ready=new Promise<void>(r=>started=r);let calls=0;
+ const upstream:typeof fetch=async(url,init)=>{
+  if(String(url)===RESOURCE+'/models')return new Response(JSON.stringify({models:[{slug:'fixture-model',display_name:'Fixture',visibility:'list'}]}));
+  calls++;started();return new Promise<Response>((_resolve,reject)=>{const signal=init!.signal!;const cancel=()=>reject(new DOMException('cancelled','AbortError'));if(signal.aborted)cancel();else signal.addEventListener('abort',cancel,{once:true});});
+ };
+ const v=await vault();signed(v.a);const b=createBridge(v.a,upstream);await new Promise<void>(r=>b.server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+(b.server.address() as {port:number}).port;
+ const post=(path:string,body:unknown,headers:Record<string,string>={})=>fetch(url+path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)});
+ const input={model:'fixture-model',policy:DEFAULT_POLICY,messages:[{role:'user',content:'인물은 보호해 줘'}]};
+ try{
+  assert.equal((await post('/coach',input)).status,401);
+  const html=await (await fetch(url)).text(),csrf=html.match(/const csrf="([A-Za-z0-9_-]+)"/)![1],admin={'X-Pickwise-Admin':csrf};
+  const pair=await (await post('/pair',{code:b.pairingCode()})).json(),auth={Authorization:'Bearer '+pair.token};
+  assert.equal((await post('/coach',input,auth)).status,403);assert.equal(calls,0);
+  await post('/admin/credits',{confirmed:true},admin);
+  const running=post('/coach',input,auth);await ready;
+  assert.equal((await post('/analyze',batch,auth)).status,409);
+  await post('/admin/credits',{confirmed:false},admin);
+  assert.equal((await running).status,502);assert.equal(calls,1);
+  assert.equal((await post('/coach',input,auth)).status,403);
+ }finally{b.close();await new Promise<void>(r=>b.server.close(()=>r()));await v.close();}
+});
+
+test('HTTP coach returns questions then validated draft and reports malformed response explicitly',async()=>{
+ let mode='questions',calls=0;
+ const upstream:typeof fetch=async(url,init)=>{
+  if(String(url)===RESOURCE+'/models')return new Response(JSON.stringify({models:[{slug:'fixture-model',display_name:'Fixture',visibility:'list'}]}));
+  calls++;const request=JSON.parse(String(init?.body));assert.equal(request.text.format.name,'cleanup_coach');assert.doesNotMatch(JSON.stringify(request),/input_image|image_url/);
+  const {draftFromPolicy}=await import('../src/lib/coach');const proposal=draftFromPolicy(DEFAULT_POLICY);proposal.protectRules[1].enabled=true;
+  const output=mode==='questions'?{reply:'인물은 보관할까요?',questions:['인물 사진을 보호할까요?'],proposal:null}:mode==='proposal'?{reply:'인물 보호를 제안함.',questions:[],proposal}:{reply:'잘못된 변경안',questions:[],proposal:{}};
+  return stream([{type:'response.completed',response:{output_text:JSON.stringify(output)}}]);
+ };
+ const v=await vault();signed(v.a);const b=createBridge(v.a,upstream);await new Promise<void>(r=>b.server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+(b.server.address() as {port:number}).port;
+ const post=(path:string,body:unknown,headers:Record<string,string>={})=>fetch(url+path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)});
+ try{
+  const html=await (await fetch(url)).text(),csrf=html.match(/const csrf="([A-Za-z0-9_-]+)"/)![1];await post('/admin/credits',{confirmed:true},{'X-Pickwise-Admin':csrf});
+  const pair=await (await post('/pair',{code:b.pairingCode()})).json(),auth={Authorization:'Bearer '+pair.token},input={model:'fixture-model',policy:DEFAULT_POLICY,messages:[{role:'user',content:'내 기준을 맞추고 싶어'}]};
+  const first=await post('/coach',input,auth);assert.equal(first.status,200);assert.equal((await first.json()).proposal,null);
+  mode='proposal';const second=await post('/coach',{...input,messages:[...input.messages,{role:'assistant',content:'인물은 보관할까요?'},{role:'user',content:'응 남겨줘'}]},auth);assert.equal(second.status,200);assert.equal((await second.json()).proposal.protectRules[1].enabled,true);
+  mode='invalid';const bad=await post('/coach',input,auth);assert.equal(bad.status,502);assert.equal((await bad.json()).code,'invalid_coach_response');assert.equal(calls,3);
  }finally{b.close();await new Promise<void>(r=>b.server.close(()=>r()));await v.close();}
 });

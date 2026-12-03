@@ -1,4 +1,4 @@
-import {Analysis,CATEGORIES,Photo,Policy,validateAnalyses,enabledRules} from './core';
+import {Analysis,CATEGORIES,Photo,Policy,completeAnalyses,enabledRules} from './core';
 
 export type LlmConfig = {bridgeUrl:string;bridgeToken:string;model:string};
 export const DEFAULT_CONFIG:LlmConfig={bridgeUrl:process.env.EXPO_PUBLIC_PICKWISE_BRIDGE_URL||'',bridgeToken:'',model:''};
@@ -13,15 +13,16 @@ export function bridgeUrl(value:string){
  return u.origin;
 }
 export async function bridgeRequest(config:LlmConfig,path:string,body?:unknown,signal?:AbortSignal){
- if(!['/pair','/session','/models','/analyze'].includes(path))throw new Error('지원하지 않는 PC 요청임.');
+ if(!['/pair','/session','/models','/analyze','/coach'].includes(path))throw new Error('지원하지 않는 PC 요청임.');
  if(path!=='/pair'&&!config.bridgeToken)throw new Error('설정에서 PC 연결 코드를 입력해 주세요.');
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),path==='/analyze'?120000:30000);
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),['/analyze','/coach'].includes(path)?120000:30000);
  const cancel=()=>controller.abort();signal?.addEventListener('abort',cancel);if(signal?.aborted)cancel();
  try{
   const response=await fetch(bridgeUrl(config.bridgeUrl)+path,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(config.bridgeToken?{Authorization:`Bearer ${config.bridgeToken}`}:{})},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:controller.signal});
-  const result=await response.json();if(!response.ok)throw new Error(typeof result.error==='string'?result.error:'PC 연결 오류. PC 창과 같은 Wi-Fi 연결을 확인해 주세요.');return result;
+  const result=await response.json();if(!response.ok)throw new BridgeError(typeof result.error==='string'?result.error:'PC 연결 오류. PC 창과 같은 Wi-Fi 연결을 확인해 주세요.',String(result.code||''),response.status);return result;
  }finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel);}
 }
+export class BridgeError extends Error{constructor(message:string,public code:string,public status:number){super(message);}}
 export const schema={type:'object',properties:{items:{type:'array',items:{type:'object',properties:{id:{type:'string'},category:{type:'string',enum:CATEGORIES},proposal:{type:'string',enum:['keep','remove','review']},reason:{type:'string'},deleteRuleIds:{type:'array',items:{type:'string'}},protectRuleIds:{type:'array',items:{type:'string'}}},required:['id','category','proposal','reason','deleteRuleIds','protectRuleIds'],additionalProperties:false}}},required:['items'],additionalProperties:false};
 export function analysisPrompt(policy:Policy) {
   return `You assist with a PERSONAL PHOTO LIBRARY. You can only RECOMMEND. Never execute actions.
@@ -51,11 +52,11 @@ export function analysisRequest(photos:Photo[],images:Record<string,string>,poli
   content.push({type:'input_text',text:JSON.stringify({id:p.id,createdAt:p.createdAt?new Date(p.createdAt).toISOString():null,width:p.width,height:p.height,favorite:!!p.favorite})});
   content.push({type:'input_image',image_url:image,detail:'low'});
  }
- return {model,input:[{role:'user',content}],text:{format:{type:'json_schema',name:'photo_review',strict:true,schema}},store:false,stream:true};
+ return {model,input:[{role:'user',content}],text:{format:{type:'json_schema',name:'photo_review',strict:true,schema:{...schema,properties:{items:{...schema.properties.items,items:{...schema.properties.items.items,properties:{...schema.properties.items.items.properties,id:{type:'string',enum:photos.map(p=>p.id)}}}}}}}},store:false,stream:true};
 }
 export async function analyzeBatch(photos:Photo[],images:Record<string,string>,policy:Policy,config:LlmConfig,signal?:AbortSignal):Promise<Analysis[]>{
  if(!config.model.trim())throw new Error('설정에서 PC 연결 확인 후 모델을 선택해 주세요.');
  const batch=photos.map(({id,width,height,createdAt})=>({id,width,height,createdAt,image:images[id]}));
  const result=await bridgeRequest(config,'/analyze',{photos:batch,policy,model:config.model},signal);
- return validateAnalyses(result,photos.map(p=>p.id));
+ return completeAnalyses(result,photos.map(p=>p.id));
 }
