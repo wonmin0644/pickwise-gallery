@@ -2,7 +2,7 @@
 
 **Windows PC + iPhone 기준임. 처음에는 예제로 확인하고, 내 사진은 그다음에 사용함.**
 
-AI에게 설치를 맡기려면 [LLM_SETUP_KO.md](LLM_SETUP_KO.md)를 첨부하고 **“이 파일대로 내 PC에 설치하고 예제 화면까지 실행해 줘”**라고 요청하면 됨.
+AI에게 설치를 맡기려면 [LLM_SETUP_KO.md](https://github.com/wonmin0644/pickwise-gallery/blob/main/LLM_SETUP_KO.md)를 첨부하고 **“이 파일대로 내 PC에 설치하고 예제 화면까지 실행해 줘”**라고 요청하면 됨.
 
 ## 1. 아래 3개 준비
 
@@ -49,5 +49,5 @@ PC 명령창의 QR을 iPhone 카메라로 읽고 Expo Go로 엶.
 
 **권한 3원칙:** 본인 PC의 과제 QR만 열기 / 사진은 시험할 것만 허용하기 / 연락처 권한은 허용하지 않기. 실제 AI 분석에 동의한 사진 축소본은 OpenAI로 전송되며 API 비용이 발생함.
 
-[자세한 설명·보안 안내](docs/START_HERE.md) · [발표 대본](docs/PRESENTATION_SCRIPT.md)
+[자세한 설명·보안 안내](https://github.com/wonmin0644/pickwise-gallery/blob/main/docs/START_HERE.md) · [발표 대본](https://github.com/wonmin0644/pickwise-gallery/blob/main/docs/PRESENTATION_SCRIPT.md)
 
