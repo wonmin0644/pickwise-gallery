@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DEFAULT_POLICY,Photo,Analysis,guardedDecision,validateAnalyses,groupPhotos,resolveGroup,deletionCandidates,nativeDeletionIds,hamming,pixelFingerprint} from '../src/lib/core';
+import {DEFAULT_POLICY,Photo,Analysis,guardedDecision,validateAnalyses,groupPhotos,resolveGroup,deletionCandidates,nativeDeletionIds,hamming,pixelFingerprint,clonePolicy,normalizePolicy,requiresAi,wantsDuplicates,demoAnalysis,suggestedKeptIds} from '../src/lib/core';
 import {analyzeBatch,DEFAULT_CONFIG,parseResponse,analysisPrompt} from '../src/lib/llm';
 const now=Date.parse('2026-12-02T12:00:00Z');
 const photo=(id='a',extra:Partial<Photo>={}):Photo=>({id,uri:'file:///photo.jpg',filename:'photo.jpg',width:1200,height:900,source:'library',assetId:`asset-${id}`,createdAt:now-60*86400000,...extra});
-const analysis=(extra:Partial<Analysis>={}):Analysis=>({id:'a',category:'shopping',proposal:'remove',reason:'오래된 쇼핑 캡처',...extra});
+const analysis=(extra:Partial<Analysis>={}):Analysis=>({id:'a',category:'shopping',proposal:'remove',reason:'오래된 쇼핑 캡처',deleteRuleIds:['delete-temporary'],protectRuleIds:[],...extra});
 test('a favorable model decision cannot remove a favorite',()=>assert.equal(guardedDecision(photo('a',{favorite:true}),analysis(),DEFAULT_POLICY,now).choice,'keep'));
 test('manual protection dominates model proposal',()=>assert.equal(guardedDecision(photo('a',{protected:true}),analysis(),DEFAULT_POLICY,now).choice,'keep'));
 test('receipts and research stay protected',()=>{for(const category of ['receipt','research','document'] as const)assert.equal(guardedDecision(photo(),analysis({category}),DEFAULT_POLICY,now).choice,'keep');});
@@ -40,3 +40,62 @@ test('missing key and non-official endpoint are rejected before network',async()
 test('similar layout with different spatial colors does not group',()=>assert.equal(groupPhotos([photo('a',{dhash:'0'.repeat(64),meanColor:[100,100,100],colorGrid:Array(216).fill(80)}),photo('b',{dhash:'0'.repeat(64),meanColor:[100,100,100],colorGrid:Array(216).fill(110)})]).length,0));
 
 test('flat-field JPEG noise is ignored by dHash',()=>{const a=new Uint8Array(9*8*4).fill(128),b=a.slice();for(let i=0;i<b.length;i+=8)b[i]=130;assert.equal(pixelFingerprint(a).dhash,pixelFingerprint(b).dhash);});
+
+
+test('enabled deletion conditions combine with OR',()=>{
+ const p=clonePolicy();p.deleteRules.push({id:'custom-x',name:'내 조건',text:'불필요한 자료',enabled:true,kind:'content'});
+ assert.equal(guardedDecision(photo(),analysis({category:'other',deleteRuleIds:['custom-x']}),p,now).choice,'remove');
+});
+test('unchecked deletion rules cannot cause automatic removal',()=>{
+ const p=clonePolicy();p.deleteRules[0].enabled=false;
+ assert.equal(guardedDecision(photo(),analysis(),p,now).choice,'review');
+});
+test('an unrelated model remove without a matched criterion is blocked',()=>assert.equal(guardedDecision(photo(),analysis({deleteRuleIds:[]}),DEFAULT_POLICY,now).choice,'review'));
+test('custom protection wins over matched deletion and group recommendation',()=>{
+ const p=clonePolicy();p.protectRules.push({id:'mine',name:'보존 요청',text:'내가 정한 사진',enabled:true,kind:'content'});
+ const d=guardedDecision(photo(),analysis({protectRuleIds:['mine']}),p,now);
+ assert.equal(d.choice,'keep');assert.equal(d.protectedByRule,true);
+ const group={id:'g',photoIds:['a','b'],kind:'similar' as const};
+ assert.equal(resolveGroup(group,['b'],[photo(),photo('b')],{a:d}).a.choice,'keep');
+});
+test('unknown protection or deletion rule IDs fail closed',()=>{
+ for(const a of [analysis({protectRuleIds:['invented']}),analysis({deleteRuleIds:['invented']})])assert.equal(guardedDecision(photo(),a,DEFAULT_POLICY,now).choice,'review');
+});
+test('recent-photo protection can be disabled',()=>{
+ const p=clonePolicy();p.protectRecent=false;
+ assert.equal(guardedDecision(photo('a',{createdAt:now-86400000}),analysis(),p,now).choice,'remove');
+});
+test('custom day count protects recent photos and duplicate decisions',()=>{
+ const p=clonePolicy();p.ageDays=90;
+ const d=guardedDecision(photo(),analysis(),p,now);
+ assert.equal(d.choice,'keep');assert.equal(d.protectedByRule,true);
+ assert.equal(resolveGroup({id:'g',photoIds:['a','b'],kind:'exact'},['b'],[photo(),photo('b')],{a:d}).a.choice,'keep');
+});
+test('local-only mode requires content protections off as well',()=>{
+ const p=clonePolicy();p.deleteRules=p.deleteRules.filter(r=>r.kind==='duplicates');
+ assert.equal(requiresAi(p),true);p.protectRules=[];assert.equal(requiresAi(p),false);assert.equal(wantsDuplicates(p),true);
+});
+test('recommendation preserves largest image, protected and manually kept members',()=>{
+ const ps=[photo('a',{width:200,height:100}),photo('b',{width:300,height:200}),photo('c',{width:100,height:100,favorite:true}),photo('d',{width:80,height:80})];
+ const g={id:'g',photoIds:ps.map(p=>p.id),kind:'similar' as const};
+ const d={d:{choice:'keep' as const,reason:'manual',category:'other' as const,manuallySet:true}};
+ assert.deepEqual(new Set(suggestedKeptIds(g,ps,d)),new Set(['b','c','d']));
+ assert.equal(resolveGroup(g,suggestedKeptIds(g,ps,d),ps,d).a.choice,'remove');
+});
+test('deletion filtering independently respects rule protection flags',()=>assert.equal(deletionCandidates([photo()],{a:{choice:'remove',reason:'forged',category:'other',protectedByRule:true}}).length,0));
+test('policy persistence keeps custom text, disabled switches and period',()=>{
+ const p=clonePolicy();p.ageDays=45;p.deleteRules[0].enabled=false;p.protectRules.push({id:'custom',name:'여행',text:'여행 사진은 남김',enabled:true,kind:'content'});
+ const r=normalizePolicy(JSON.parse(JSON.stringify(p)));assert.deepEqual(JSON.parse(JSON.stringify(r)),JSON.parse(JSON.stringify(p)));
+});
+test('separate policy copies do not mutate defaults',()=>{const p=clonePolicy();p.deleteRules[0].enabled=false;assert.equal(DEFAULT_POLICY.deleteRules[0].enabled,true);});
+test('demo applies built-in switches but does not fake custom-rule interpretation',()=>{
+ const p=clonePolicy();const base=analysis();assert.deepEqual(demoAnalysis(photo(),base,p)?.deleteRuleIds,['delete-temporary']);
+ p.deleteRules[0].enabled=false;assert.deepEqual(demoAnalysis(photo(),base,p)?.deleteRuleIds,[]);
+ p.protectRules.push({id:'custom',name:'내 보호',text:'고양이 사진',enabled:true,kind:'content'});assert.equal(demoAnalysis(photo(),base,p),undefined);
+});
+test('a missing AI result cannot be swept into duplicate bulk deletion when protection is unknown',()=>{
+ const d=guardedDecision(photo(),undefined,DEFAULT_POLICY,now);
+ assert.equal(d.choice,'review');assert.equal(d.protectedByRule,true);
+});
+
+test('any valid selected condition may match even when another selected condition does not fit the category',()=>{const p=clonePolicy();p.deleteRules.push({id:'mine',name:'내 기준',text:'내 기준 사진',enabled:true,kind:'content'});assert.equal(guardedDecision(photo(),analysis({category:'other',deleteRuleIds:['delete-temporary','mine']}),p,now).choice,'remove');});
