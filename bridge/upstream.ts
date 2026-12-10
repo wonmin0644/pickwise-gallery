@@ -17,7 +17,7 @@ export async function listModels(accessToken:string,fetcher:Fetch=fetch):Promise
 }
 export function validatedBatch(raw:unknown){
  const v=raw as {photos?:Record<string,unknown>[];policy?:unknown;model?:string};
- if(!v||!Array.isArray(v.photos)||v.photos.length<1||v.photos.length>4||typeof v.model!=='string'||!v.model||v.model.length>100||!v.policy||typeof v.policy!=='object'||(v.policy as {schemaVersion?:number}).schemaVersion!==2)throw new PublicError('사진 분석 요청 형식이 잘못됨.');
+ if(!v||!Array.isArray(v.photos)||v.photos.length<1||v.photos.length>4||typeof v.model!=='string'||!v.model||v.model.length>100||!v.policy||typeof v.policy!=='object'||![2,3].includes((v.policy as {schemaVersion?:number}).schemaVersion||0))throw new PublicError('사진 분석 요청 형식이 잘못됨.');
  const ids=new Set<string>(),images:Record<string,string>={};
  const photos:Photo[]=v.photos.map(p=>{
   if(!p||typeof p.id!=='string'||!p.id||p.id.length>200||ids.has(p.id)||typeof p.width!=='number'||!Number.isFinite(p.width)||p.width<=0||p.width>50000||typeof p.height!=='number'||!Number.isFinite(p.height)||p.height<=0||p.height>50000||typeof p.image!=='string'||p.image.length>2800000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(p.image)||(p.createdAt!==undefined&&(typeof p.createdAt!=='number'||!Number.isFinite(p.createdAt)||p.createdAt<=0||p.createdAt>8640000000000000)))throw new PublicError('사진 ID·축소본 형식을 확인하지 못했음.');

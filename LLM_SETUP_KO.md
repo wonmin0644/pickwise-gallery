@@ -1,10 +1,10 @@
-# Pickwise 1.2 설치·문제 해결을 맡기는 지시문
+# Pickwise 1.3 설치·문제 해결을 맡기는 지시문
 
 이 파일을 사용자의 LLM에 첨부하고 “내 Windows PC에 설치하고 iPhone 연결을 도와줘”라고 요청함.
 
 ## 목적
 
-공개 코드 https://github.com/wonmin0644/pickwise-gallery 의 Pickwise 1.2를 Windows PC + iPhone Expo Go에서 실행함. 공식 Sign in with ChatGPT의 오픈소스·로컬 앱 방식으로 사용자의 Plus 포함 사용량을 연결함. API 키·API 결제 경로는 제거된 버전임.
+공개 코드 https://github.com/wonmin0644/pickwise-gallery 의 Pickwise 1.3를 Windows PC + iPhone Expo Go에서 실행함. 공식 Sign in with ChatGPT의 오픈소스·로컬 앱 방식으로 사용자의 Plus 포함 사용량을 연결함. API 키·API 결제 경로는 제거된 버전임.
 
 ## 진행 원칙
 
@@ -23,7 +23,8 @@
 4. PC와 iPhone을 신뢰할 수 있는 같은 Wi-Fi에 연결함. PC에서 열린 Pickwise 페이지의 사용량 링크를 따라 ChatGPT 앱 추가 크레딧 사용을 끔. 확인란을 체크한 뒤 Continue with ChatGPT로 로그인·요금제 사용 승인함.
 5. Expo QR은 iPhone의 Expo Go로 엶. iPhone 앱 설정에 PC 페이지의 8자리 코드를 직접 입력함. PC 주소는 자동 입력되며 필요하면 PC 창의 `iPhone PC address`로 수정함.
 6. 연결 상태·계정별 모델을 확인하고 합성 예제의 실제 AI 분석을 먼저 시험함. 무료 고정 예제 성공을 실제 AI 성공으로 보고하지 않음.
-7. 사본 5–10장으로 실제 분류와 삭제 취소·승인·복구를 확인함. 사용자가 삭제를 승인하지 않았는데 원본 삭제를 대신 실행하지 않음.
+7. 촬영 기간 또는 최근 30·50·100장으로 불러옴. 정리 우선 모드는 기본 내용·최근 사진 보호를 끄고 유사 그룹 추천을 자동 적용함. 결과의 보관·확인 필요·자동 보호는 사용자가 직접 또는 현재 목록 일괄 변경 가능함. 원본 ID가 없으면 실제 삭제는 제외하며 기간·최근 불러오기를 안내함.
+8. 사본 5–10장으로 실제 분류와 삭제 취소·승인·복구를 확인함. 사용자가 삭제를 승인하지 않았는데 원본 삭제를 대신 실행하지 않음.
 
 ## 접속 문제
 

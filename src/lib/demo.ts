@@ -8,7 +8,7 @@ const entries=[
   ['landscape.jpg',require('../../assets/demo/landscape.jpg'),'landscape','keep','풍경 사진으로 일회성 자료 정리 기준에 해당하지 않음.'],
   ['landscape_copy.jpg',require('../../assets/demo/landscape_copy.jpg'),'landscape','keep','동일 이미지가 있는지 코드로 확인함.'],
   ['landscape_small.jpg',require('../../assets/demo/landscape_small.jpg'),'landscape','review','해상도가 다른 유사 사진이므로 그룹 비교가 필요함.'],
-  ['people.jpg',require('../../assets/demo/people.jpg'),'people','keep','인물·추억 사진 보호 대상으로 보관함.'],
+  ['people.jpg',require('../../assets/demo/people.jpg'),'people','keep','인물이 담긴 추억 사진으로 분류한 보관 예시임.'],
 ] as const;
 export async function demoPhotos():Promise<Photo[]> {return Promise.all(entries.map(async(e,i)=>({id:`demo-${i}`,uri:await demoUri(e[1]),filename:e[0],width:i>=4?i===6?512:640:480,height:i>=4?i===6?384:480:640,createdAt:Date.parse('2026-09-03T12:00:00+09:00'),source:'demo' as const})));}
 export const DEMO_ANALYSES:Analysis[]=entries.map((e,i)=>({id:`demo-${i}`,category:e[2],proposal:e[3],reason:e[4],deleteRuleIds:[],protectRuleIds:[]}));

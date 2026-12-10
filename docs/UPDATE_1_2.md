@@ -1,3 +1,5 @@
+> 1.2 연결 방식의 변경 기록임. 현재 정리·결과 수정·기간 선택은 [UPDATE_1_3.md](UPDATE_1_3.md)를 참고함.
+
 # Pickwise 1.2 — API 키 대신 ChatGPT Plus 연결
 
 ## 가장 쉬운 교체
