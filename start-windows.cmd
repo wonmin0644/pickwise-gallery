@@ -12,7 +12,7 @@ if not exist node_modules (
   if errorlevel 1 goto failed
 )
 echo Keep this window open. Open the QR code in Expo Go on your iPhone.
-call npx expo start --lan
+call node --import tsx scripts/start.ts
 goto end
 :failed
 echo Setup failed. Check the error above and your Internet connection.

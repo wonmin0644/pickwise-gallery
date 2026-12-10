@@ -69,8 +69,9 @@ export async function deletePhotos(photos:Photo[]) {
   }
   return Library.deleteAssetsAsync(ids); // PhotoKit presents the OS confirmation.
 }
-export async function saveApiKey(key:string) {if(key) await SecureStore.setItemAsync('pickwise-api-key',key);else await SecureStore.deleteItemAsync('pickwise-api-key');}
-export async function loadApiKey() {return await SecureStore.getItemAsync('pickwise-api-key')||'';}
+// Only the random local PC session token is stored on iPhone; never OpenAI OAuth tokens.
+export async function saveConnection(content:string){if(content)await SecureStore.setItemAsync('pickwise-pc-connection',content);else await SecureStore.deleteItemAsync('pickwise-pc-connection');}
+export async function loadConnection(){return await SecureStore.getItemAsync('pickwise-pc-connection')||'';}
 export async function exportReport(content:string) {
   const file=new File(Paths.cache,`pickwise-report-${Date.now()}.json`);await file.write(content);
   if(await Sharing.isAvailableAsync()) await Sharing.shareAsync(file.uri,{mimeType:'application/json',UTI:'public.json'});

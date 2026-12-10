@@ -1,7 +1,7 @@
 import React,{createContext,useContext,useEffect,useRef,useState} from 'react';
 import {Platform} from 'react-native';
 import {Photo,Policy,Decision,Group,Choice,clonePolicy,normalizePolicy,enabledRules,requiresAi,wantsDuplicates,demoAnalysis,isProtected,groupPhotos,guardedDecision,resolveGroup,suggestedKeptIds,deletionCandidates} from '../lib/core';
-import {LlmConfig,DEFAULT_CONFIG,analyzeBatch} from '../lib/llm';
+import {LlmConfig,DEFAULT_CONFIG,analyzeBatch,bridgeRequest,bridgeUrl,BridgeStatus,ChatGptModel} from '../lib/llm';
 import {demoPhotos,DEMO_ANALYSES} from '../lib/demo';
 import * as Media from '../lib/media';
 
@@ -10,12 +10,13 @@ function useGalleryState(){
  const [groups,setGroups]=useState<Group[]>([]),[resolvedGroups,setResolvedGroups]=useState<string[]>([]);
  const [policy,setPolicyState]=useState<Policy>(()=>clonePolicy()),[policyReady,setPolicyReady]=useState(false),[config,setConfig]=useState<LlmConfig>({...DEFAULT_CONFIG});
  const [busy,setBusy]=useState(false),[progress,setProgress]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const [connection,setConnection]=useState<BridgeStatus>(),[models,setModels]=useState<ChatGptModel[]>([]);
  const [apiCalls,setApiCalls]=useState(0),[lastRun,setLastRun]=useState<string>(),[deletedCount,setDeletedCount]=useState(0);
  const [runMode,setRunMode]=useState<'DEMO_FIXTURES_NOT_LLM'|'DEMO_LIVE_AI'|'LOCAL_DUPLICATES'|'LIVE'>('LIVE');
  const abort=useRef<AbortController|null>(null),currentRun=useRef(0),policyWrites=useRef(Promise.resolve());
  useEffect(()=>{
   let active=true;
-  Media.loadApiKey().then(apiKey=>{if(active)setConfig(c=>({...c,apiKey}));}).catch(()=>{});
+  Media.loadConnection().then(text=>{if(!active||!text)return;const v=JSON.parse(text);if(typeof v.bridgeUrl==='string'&&typeof v.bridgeToken==='string'&&typeof v.model==='string'){const detected=DEFAULT_CONFIG.bridgeUrl;setConfig({bridgeUrl:detected||bridgeUrl(v.bridgeUrl),bridgeToken:detected&&detected!==v.bridgeUrl?'':v.bridgeToken,model:v.model});}}).catch(()=>{});
   Media.loadPolicy().then(raw=>{if(active)setPolicyState(normalizePolicy(raw));}).catch(()=>{if(active)setNotice('저장한 기준을 읽지 못해 기본값을 사용함.');}).finally(()=>{if(active)setPolicyReady(true);});
   return()=>{active=false;abort.current?.abort();};
  },[]);
@@ -37,7 +38,7 @@ function useGalleryState(){
   if(!photos.length||busy||!policyReady)return false;
   if(!enabledRules(policy.deleteRules).length){setError('삭제 기준을 하나 이상 켜 주세요.');return false;}
   const snapshot=clonePolicy(policy),useAi=requiresAi(snapshot)||forceAi;
-  if((!isDemo||forceAi)&&useAi&&!config.apiKey.trim()){setError('사진 내용·보호 기준을 AI로 판단하려면 설정에 API 키가 필요함. 중복만 로컬 비교하려면 내용 삭제 기준과 AI 보호 기준을 모두 꺼 주세요.');return false;}
+  if((!isDemo||forceAi)&&useAi&&(!config.bridgeToken||!config.model)){setError('사진 내용·보호 기준을 AI로 판단하려면 설정에서 PC의 ChatGPT 연결을 확인해야 함. 중복만 로컬 비교하려면 내용 삭제 기준과 AI 보호 기준을 모두 꺼 주세요.');return false;}
   const token=++currentRun.current;abort.current=new AbortController();setBusy(true);setError('');setProgress('사진을 준비하는 중');setDecisions({});setGroups([]);setResolvedGroups([]);setLastRun(undefined);setApiCalls(0);
   setRunMode(isDemo?(forceAi?'DEMO_LIVE_AI':'DEMO_FIXTURES_NOT_LLM'):useAi?'LIVE':'LOCAL_DUPLICATES');
   const input=photos.slice(0,100),prepared:Photo[]=[],images:Record<string,string>={};
@@ -83,9 +84,27 @@ function useGalleryState(){
    setNotice(isDemo?`데모 목록에서 ${targets.length}장을 제거했음. 실제 사진은 삭제되지 않았음.`:`${targets.length}장의 삭제 요청을 처리했음. 사진 앱의 최근 삭제된 항목에서 확인해 주세요. 즉시 확보된 용량을 측정한 값은 아님.`);
   }catch(e){setError(message(e));}finally{setBusy(false);}
  }
- async function saveSettings(remember:boolean){try{await Media.saveApiKey(remember?config.apiKey:'');setNotice(remember&&Platform.OS!=='web'?'API 키를 기기 보안 저장소에 저장했음.':'API 키는 이 실행 동안만 사용함.');}catch(e){setError(message(e));}}
- async function exportResults(){try{await Media.exportReport(JSON.stringify({app:'Pickwise',version:'1.1.0',runMode,generatedAt:new Date().toISOString(),policy,apiRequestsAttempted:apiCalls,photos:photos.map(({id,filename,bytes,createdAt,favorite,protected:p,source})=>({id,filename,bytes,createdAt,favorite,protected:p,source,decision:decisions[id]})),groups},null,2));}catch(e){setError(message(e));}}
- return {photos,decisions,groups,resolvedGroups,policy,setPolicy,policyReady,config,setConfig,busy,progress,error,setError,notice,setNotice,apiCalls,lastRun,deletedCount,isDemo,runMode,loadDemo,loadRecent,pick,analyze,stop,decide,protect,resolve,recommendGroups,commitDeletion,saveSettings,exportResults};
+ async function refreshConnection(next:LlmConfig=config){
+  try{
+   const status=await bridgeRequest(next,'/session') as BridgeStatus;setConnection(status);
+   if(!status.connected||!status.planEnabled){setModels([]);setNotice('PC 시작 페이지에서 ChatGPT 로그인과 요금제 사용 승인을 완료해 주세요.');return;}
+   const result=await bridgeRequest(next,'/models');const list=result.models as ChatGptModel[];setModels(list);
+   const updated={...next,model:list.some(m=>m.slug===next.model)?next.model:list.find(m=>m.slug==='gpt-5.6-luna')?.slug||list[0]?.slug||''};setConfig(updated);await Media.saveConnection(JSON.stringify(updated));
+   setNotice(status.creditsConfirmed?'ChatGPT 연결을 확인했음. Plus 포함 사용량으로 분석하며 유료 API 키는 사용하지 않음.':'PC 페이지에서 추가 크레딧 사용 끄기를 확인해 주세요.');
+  }catch(e){setConnection(undefined);setModels([]);setError(message(e));}
+ }
+ async function connectBridge(code:string,address:string){
+  setError('');try{
+   if(!/^\d{8}$/.test(code.trim()))throw new Error('PC에 표시된 8자리 연결 코드를 입력해 주세요.');
+   const next={...DEFAULT_CONFIG,bridgeUrl:bridgeUrl(address)};const result=await bridgeRequest(next,'/pair',{code:code.trim()});
+   if(typeof result.token!=='string'||!result.token)throw new Error('PC 연결 응답이 올바르지 않음.');
+   next.bridgeToken=result.token;setConfig(next);await Media.saveConnection(JSON.stringify(next));await refreshConnection(next);
+  }catch(e){setError(message(e));}
+ }
+ async function disconnectBridge(){setConfig({...DEFAULT_CONFIG,bridgeUrl:config.bridgeUrl});setConnection(undefined);setModels([]);await Media.saveConnection('');setNotice('iPhone의 PC 연결을 지웠음. ChatGPT 계정 로그아웃은 PC 페이지에서 진행해 주세요.');}
+ async function selectModel(model:string){const next={...config,model};setConfig(next);await Media.saveConnection(JSON.stringify(next));}
+ async function exportResults(){try{await Media.exportReport(JSON.stringify({app:'Pickwise',version:'1.2.0',aiConnection:'CHATGPT_PLAN_VIA_LOCAL_PC',model:config.model,runMode,generatedAt:new Date().toISOString(),policy,apiRequestsAttempted:apiCalls,photos:photos.map(({id,filename,bytes,createdAt,favorite,protected:p,source})=>({id,filename,bytes,createdAt,favorite,protected:p,source,decision:decisions[id]})),groups},null,2));}catch(e){setError(message(e));}}
+ return {photos,decisions,groups,resolvedGroups,policy,setPolicy,policyReady,config,setConfig,busy,progress,error,setError,notice,setNotice,apiCalls,lastRun,deletedCount,isDemo,runMode,loadDemo,loadRecent,pick,analyze,stop,decide,protect,resolve,recommendGroups,commitDeletion,connection,models,connectBridge,refreshConnection,disconnectBridge,selectModel,exportResults};
 }
 function message(e:unknown){return e instanceof Error?e.message:String(e);}
 type GalleryState=ReturnType<typeof useGalleryState>;

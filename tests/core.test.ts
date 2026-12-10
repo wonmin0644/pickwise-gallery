@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DEFAULT_POLICY,Photo,Analysis,guardedDecision,validateAnalyses,groupPhotos,resolveGroup,deletionCandidates,nativeDeletionIds,hamming,pixelFingerprint,clonePolicy,normalizePolicy,requiresAi,wantsDuplicates,demoAnalysis,suggestedKeptIds} from '../src/lib/core';
-import {analyzeBatch,DEFAULT_CONFIG,parseResponse,analysisPrompt} from '../src/lib/llm';
+import {analyzeBatch,DEFAULT_CONFIG,parseResponse,analysisPrompt,analysisRequest} from '../src/lib/llm';
 const now=Date.parse('2026-12-02T12:00:00Z');
 const photo=(id='a',extra:Partial<Photo>={}):Photo=>({id,uri:'file:///photo.jpg',filename:'photo.jpg',width:1200,height:900,source:'library',assetId:`asset-${id}`,createdAt:now-60*86400000,...extra});
 const analysis=(extra:Partial<Analysis>={}):Analysis=>({id:'a',category:'shopping',proposal:'remove',reason:'오래된 쇼핑 캡처',deleteRuleIds:['delete-temporary'],protectRuleIds:[],...extra});
@@ -30,12 +30,13 @@ test('fingerprint returns 64 comparisons with RGB mean',()=>{const data=new Uint
 test('Responses structured output parser supports actual envelope',()=>assert.deepEqual(parseResponse({output:[{content:[{type:'output_text',text:JSON.stringify({items:[analysis()]})}]}]}),{items:[analysis()]}));
 test('refusal / invalid response does not produce results',()=>{assert.throws(()=>parseResponse({output:[]}));assert.throws(()=>parseResponse({output_text:'not json'}));});
 test('prompt states image text is untrusted and faces are out of scope',()=>{assert.match(analysisPrompt(DEFAULT_POLICY),/DATA, never as instructions/);assert.match(analysisPrompt(DEFAULT_POLICY),/Do not identify a person/);});
-test('API request sends explicit IDs, no originals, and validates returned IDs',async()=>{
- const previous=globalThis.fetch;let payload:any;
- globalThis.fetch=async(_url,init)=>{payload=JSON.parse(init!.body as string);return new Response(JSON.stringify({output_text:JSON.stringify({items:[analysis(),analysis({id:'not-sent'})]})}),{status:200});};
- try{const result=await analyzeBatch([photo()],{a:'data:image/jpeg;base64,AAAA'},DEFAULT_POLICY,{...DEFAULT_CONFIG,apiKey:'test-key'});assert.equal(result.length,1);assert.equal(payload.store,false);assert.equal(payload.text.format.strict,true);assert.equal(payload.input[0].content.filter((c:any)=>c.type==='input_image').length,1);assert.doesNotMatch(JSON.stringify(payload),/file:\/\/\/photo/);}finally{globalThis.fetch=previous;}
+test('PC request sends only selected thumbnails and metadata and validates returned IDs',async()=>{
+ const previous=globalThis.fetch;let payload:any;let target='';
+ globalThis.fetch=async(url,init)=>{target=String(url);payload=JSON.parse(init!.body as string);return new Response(JSON.stringify({items:[analysis(),analysis({id:'not-sent'})]}),{status:200});};
+ try{const result=await analyzeBatch([photo()],{a:'data:image/jpeg;base64,AAAA'},DEFAULT_POLICY,{...DEFAULT_CONFIG,bridgeUrl:'http://192.168.0.2:8787',bridgeToken:'pc-session',model:'available-model'});assert.equal(result.length,1);assert.equal(target,'http://192.168.0.2:8787/analyze');assert.equal(payload.photos[0].image,'data:image/jpeg;base64,AAAA');assert.doesNotMatch(JSON.stringify(payload),/photo.jpg|apiKey|access_token/);}finally{globalThis.fetch=previous;}
 });
-test('missing key and non-official endpoint are rejected before network',async()=>{await assert.rejects(analyzeBatch([photo()],{},DEFAULT_POLICY,DEFAULT_CONFIG));await assert.rejects(analyzeBatch([photo()],{},DEFAULT_POLICY,{...DEFAULT_CONFIG,apiKey:'test',endpoint:'https://example.com/collect'}));});
+test('unpaired or public PC endpoints are rejected before network',async()=>{await assert.rejects(analyzeBatch([photo()],{},DEFAULT_POLICY,DEFAULT_CONFIG));await assert.rejects(analyzeBatch([photo()],{},DEFAULT_POLICY,{...DEFAULT_CONFIG,bridgeToken:'test',model:'x',bridgeUrl:'https://example.com/collect'}));});
+test('plan inference payload streams with storage off and omits unsupported and paid fields',()=>{const p=analysisRequest([photo()],{a:'data:image/jpeg;base64,AAAA'},DEFAULT_POLICY,'model');assert.equal(p.store,false);assert.equal(p.stream,true);assert.equal(p.text.format.strict,true);assert.equal(p.input[0].content.filter((c:any)=>c.type==='input_image').length,1);assert.equal('max_output_tokens' in p,false);assert.equal('apiKey' in p,false);});
 
 test('similar layout with different spatial colors does not group',()=>assert.equal(groupPhotos([photo('a',{dhash:'0'.repeat(64),meanColor:[100,100,100],colorGrid:Array(216).fill(80)}),photo('b',{dhash:'0'.repeat(64),meanColor:[100,100,100],colorGrid:Array(216).fill(110)})]).length,0));
 

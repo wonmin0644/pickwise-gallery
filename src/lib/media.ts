@@ -17,9 +17,9 @@ export async function preparePhoto(photo:Photo) {
   return {photo:{...photo,bytes:blob.size,digest,...fingerprint},image:canvas.toDataURL('image/jpeg',.65)};
 }
 export async function deletePhotos(_photos:Photo[]):Promise<boolean> {throw new Error('웹에서는 사진 앱 원본을 삭제할 수 없음. Expo Go의 아이폰 버전에서 실행해 주세요.');}
-// No key persistence in browser storage.
-export async function saveApiKey(_key:string) {}
-export async function loadApiKey() {return '';}
+// Web connections last for this page session only; no credentials in browser storage.
+export async function saveConnection(_content:string){}
+export async function loadConnection(){return '';}
 export async function exportReport(content:string) {
   const blob=new Blob([content],{type:'application/json'});const url=URL.createObjectURL(blob);
   const a=document.createElement('a');a.href=url;a.download='pickwise-report.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);

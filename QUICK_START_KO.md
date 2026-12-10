@@ -1,55 +1,51 @@
-# Pickwise — 이것만 보고 시작하기
+# Pickwise 1.2 — 이것만 보고 시작하기
 
-**Windows PC + iPhone 기준임. 처음에는 예제로 확인하고, 내 사진은 그다음에 사용함.**
+Windows PC + iPhone용임. **API 키·API 충전 없이 ChatGPT Plus 포함 사용량으로 연결함.** 실제 연결 가능 여부는 계정에서 확인해야 함.
 
-AI에게 설치를 맡기려면 [LLM_SETUP_KO.md](https://github.com/wonmin0644/pickwise-gallery/blob/main/LLM_SETUP_KO.md)를 첨부하고 **“이 파일대로 내 PC에 설치하고 예제 화면까지 실행해 줘”**라고 요청하면 됨.
+## 처음 준비
 
-## 1. 아래 3개 준비
-
-| 어디서 | 누를 링크 | 할 일 |
-|---|---|---|
-| PC | [Node.js 공식 다운로드](https://nodejs.org/en/download) | **LTS → Windows → Installer (.msi)**를 받아 실행·설치함. 일반 Intel/AMD PC는 x64, ARM PC는 ARM64를 선택함. 이미 호환되는 Node.js가 설치되어 있으면 건너뜀 |
-| iPhone | [Expo Go 설치](https://apps.apple.com/kr/app/expo-go/id982107779) | 설치 후 Expo 계정으로 로그인함. 계정이 없으면 본인이 생성함 |
-| PC | [Pickwise ZIP 받기](https://github.com/wonmin0644/pickwise-gallery/archive/refs/heads/main.zip) | **모두 압축 풀기**를 누르고, `package.json`과 `.cmd` 파일이 보이는 폴더를 엶 |
-
-다운로드만 해서는 설치가 끝난 것이 아님. Node.js는 받은 `.msi`를 실행해야 함. PC와 iPhone은 같은 Wi-Fi에 연결함.
-
-## 2. PC에서 더블 클릭
-
-- **처음 한 번:** `setup-windows.cmd` → 패키지 설치가 끝나면 **iPhone과 같은 Expo 계정**으로 로그인함 → 개발 서버가 자동으로 켜짐.
-- **다음부터:** `start-windows.cmd` → 개발 서버가 켜짐.
-- 켜진 명령창은 사용 중 닫지 않음. 비밀번호 입력이 화면에 표시되지 않아도 정상일 수 있음. 키나 비밀번호는 AI 채팅에 보내지 않음.
-
-## 3. iPhone에서 확인
-
-PC 명령창의 QR을 iPhone 카메라로 읽고 Expo Go로 엶.
-
-**예제 보관함 체험 → 예제 기준 적용해 보기 → 남길 사진 선택 → 데모에서 정리해 보기** 순서임.
-
-유사 그룹은 **추천 한 번에 적용**으로 후보를 모을 수 있음. 사진 8장과 보관·정리 후보·확인 필요가 보이면 첫 실행 확인이 끝남. 데모에는 **API 키·개인 사진·사용료가 필요 없으며, 분류는 미리 작성한 예시**임.
-
-직접 쓴 기준을 시험하려면 **예제 사진을 실제 AI로 분석**을 사용함. 개인 사진은 필요 없지만 API 키와 사용료가 필요함.
-
-## 4. 내 사진 사용은 그다음
-
-앱 **설정 → 본인 OpenAI API 키 입력 → 사진 5–10장만 선택 → 정리 기준 입력 → 분석 동의 → 결과 검토** 순서임. 삭제·보호 기준은 추가·수정·삭제하고 여러 개를 켤 수 있음. 최근 사진 보호도 끄거나 기간을 바꿀 수 있음. 중복만 API 없이 비교하려면 사진 내용 삭제 기준과 AI 보호 기준은 모두 끔.
-
-원본 삭제는 **버려도 되는 사본**으로 취소·승인·최근 삭제된 항목 이동을 먼저 확인함. 실기기와 실제 API는 아직 별도 검증이 필요함.
-
-## 막히면 이 표만 확인
-
-| 보이는 문제 | 바로 할 일 |
+| 어디서 | 준비할 것 |
 |---|---|
-| Node/npm을 찾을 수 없음 | Node.js 설치 완료 후 명령창을 닫고 `setup-windows.cmd`를 다시 엶 |
-| 처음부터 파일을 찾을 수 없음 | ZIP 안에서 실행하지 않았는지, `package.json`이 있는 폴더인지 확인함 |
-| Expo 계정 오류 | PC와 iPhone에 같은 계정으로 로그인함. PC는 `setup-windows.cmd`로 다시 연결 가능함 |
-| QR 접속 실패 | 같은 Wi-Fi인지 확인함. 기관망에서 통신이 막히면 기존 창을 닫고 `start-tunnel-windows.cmd`로 시도함 |
-| SDK 호환 오류 | Expo Go를 업데이트함. 이 앱은 SDK 58용임. 임의로 SDK를 바꾸지 말고 오류 문구를 전달함 |
-| 다른 오류 | 아래 문장을 AI에 보내고, 키를 가린 오류 문구를 함께 제공함 |
+| PC | [Node.js LTS](https://nodejs.org/en/download) 설치. 이미 설치했다면 재설치하지 않음 |
+| iPhone | [Expo Go](https://apps.apple.com/kr/app/expo-go/id982107779) 설치 및 Expo 로그인 |
+| PC | [전체 최신 ZIP](https://github.com/wonmin0644/pickwise-gallery/archive/refs/heads/main.zip)을 **모두 압축 풀기** |
 
-> Pickwise 설치 중 **[마지막으로 성공한 단계]**까지 진행했음. 지금 오류는 **[문구]**임. LLM_SETUP_KO.md 기준으로 다음 조치 하나만 안내해 줘.
+기존 폴더를 지우고 새 전체 ZIP 폴더로 시작해도 됨. `package.json`, `setup-windows.cmd`가 있는 폴더에서 실행함.
 
-**권한 3원칙:** 본인 PC의 과제 QR만 열기 / 사진은 시험할 것만 허용하기 / 연락처 권한은 허용하지 않기. 실제 AI 분석에 동의한 사진 축소본은 OpenAI로 전송되며 API 비용이 발생함.
+## 실행 순서
 
-[자세한 설명·보안 안내](https://github.com/wonmin0644/pickwise-gallery/blob/main/docs/START_HERE.md)
+1. 처음에는 **setup-windows.cmd**를 실행함. 패키지 설치·Expo 로그인 후 서버가 켜짐. 다음부터는 **start-windows.cmd**만 실행함.
+2. 자동으로 열린 **PC의 Pickwise 페이지**에서 **ChatGPT 사용량 설정 열기**를 누름. 앱의 **추가 크레딧 사용을 끔**. 허용 여부는 ChatGPT에서 직접 관리하며 Pickwise가 자동 확인하는 것은 아님.
+3. PC 페이지에서 해당 확인란을 체크하고 **Continue with ChatGPT**로 로그인함. 공식 `auth.openai.com`에서 요금제 사용 권한을 승인함. 카드·API 키는 입력하지 않음.
+4. PC 명령창의 **Expo QR**을 iPhone 카메라로 읽고 Expo Go로 엶.
+5. iPhone 앱 **설정 → PC 페이지의 8자리 연결 코드 → PC 연결하기**를 누름. 연결 상태와 모델을 확인함.
+6. **예제 보관함 체험 → 예제 사진을 실제 AI로 분석**으로 먼저 시험함. 이후 본인 사진 5–10장으로 진행함.
 
+**PC와 iPhone은 신뢰할 수 있는 같은 Wi-Fi에 있어야 함.** PC 실행 창을 닫으면 연결이 끊김. 매번 PC를 실행하면 새 8자리 코드로 연결함. 코드가 만료되면 PC 페이지의 ‘연결 코드 새로 발급’을 누름.
+
+## 두 가지 예제
+
+- **예제 기준 적용해 보기 · 무료:** 고정 분류임. ChatGPT 사용량을 소비하지 않음.
+- **예제 사진을 실제 AI로 분석:** 개인 사진 없이 합성 예제를 실제 모델로 분석함. Plus 포함 사용량을 소비함.
+
+## 내 사진 정리
+
+사진 선택 → 삭제·보호 기준 설정 → 전송 동의 → 자동 후보 검토 → 유사 그룹 추천 → 후보 일괄 삭제 요청 순서임.
+
+‘최근 30일 보호’는 최근 30일 사진을 후보에서 제외한다는 뜻임. 시험 사진이 모두 최근 사진이면 끄거나 기간을 줄여 시험함. 기간이 지났다는 이유만으로 삭제하지 않음. 중요한 사진은 수동 보호함. 원본 삭제는 버려도 되는 사본으로 취소·승인·최근 삭제된 항목 이동을 먼저 확인함.
+
+## 막히면
+
+| 문제 | 조치 |
+|---|---|
+| PC 페이지를 닫았음 | 명령창에 표시된 `http://127.0.0.1:8787`을 PC 브라우저에서 다시 엶 |
+| 연결 코드 오류·만료 | PC 페이지에서 새 코드를 발급해 입력함 |
+| PC 주소가 비어 있거나 틀림 | 명령창의 `iPhone PC address`를 앱 설정에 입력함 |
+| iPhone에서 PC 연결 실패 | 같은 Wi-Fi·PC 창 실행 여부·Windows 사설 네트워크의 Node.js 방화벽 허용·Expo Go 로컬 네트워크 권한 확인 |
+| QR 접속만 실패 | 기존 창을 닫고 `start-tunnel-windows.cmd`를 시도함. **Plus 연결은 여전히 같은 Wi-Fi가 필요함** |
+| ChatGPT 한도 오류 | [ChatGPT 사용량](https://chatgpt.com/settings/usage) 확인 후 한도 회복을 기다림. 유료 API로 전환하지 않음 |
+| 계정·지역·모델 미지원 | 재시도를 반복하거나 결제하지 말고, 표시된 오류 문구를 전달함 |
+
+사진 축소본은 내 PC를 거쳐 OpenAI로 전송됨. PC–iPhone 통신은 개발용 로컬 HTTP이므로 공용 Wi-Fi에서 사용하지 않음. 본인 PC의 QR만 열고 불필요한 연락처 권한은 허용하지 않음. 로그인·연결 코드·개인 사진이 보이는 화면은 공개하지 않음.
+
+[AI에게 설치 맡기는 MD](LLM_SETUP_KO.md) · [상세 안내](docs/START_HERE.md)
