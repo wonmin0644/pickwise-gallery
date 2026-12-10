@@ -121,3 +121,23 @@ test('HTTP coach returns questions then validated draft and reports malformed re
   mode='invalid';const bad=await post('/coach',input,auth);assert.equal(bad.status,502);assert.equal((await bad.json()).code,'invalid_coach_response');assert.equal(calls,3);
  }finally{b.close();await new Promise<void>(r=>b.server.close(()=>r()));await v.close();}
 });
+
+test('PC photo-free probe is CSRF gated, reports admission errors, and accepts completed JSON without retries',async()=>{
+ let count=0,fail=false;const upstream:typeof fetch=async(url,init)=>{
+  if(String(url)===RESOURCE+'/models')return new Response(JSON.stringify({models:[{slug:'fixture-model',display_name:'Fixture',visibility:'list'}]}));
+  count++;const body=JSON.parse(String(init?.body));assert.equal(body.model,'fixture-model');assert.equal(body.stream,true);assert.doesNotMatch(JSON.stringify(body),/image_url|input_image|json_schema|policy/);
+  return new Response(JSON.stringify(fail?{detail:'Direct routing not enabled'}:{object:'response',status:'completed',output_text:'PICKWISE_OK'}),{status:fail?503:200,headers:{'Content-Type':'application/json','x-request-id':'req_probe'}});
+ };
+ const v=await vault();signed(v.a);const b=createBridge(v.a,upstream);await new Promise<void>(r=>b.server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+(b.server.address() as {port:number}).port;
+ const post=(body:unknown,headers:Record<string,string>={})=>fetch(url+'/admin/probe',{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)});
+ try{
+  const html=await (await fetch(url)).text();assert.match(html,/Pickwise 1.4.1/);assert.match(html,/사진 없이 AI 연결 1회 시험/);
+  const {Script}=await import('node:vm');new Script(html.match(/<script nonce="[^"]+">([\s\S]+)<\/script>/)![1]);
+  const csrf=html.match(/const csrf="([A-Za-z0-9_-]+)"/)![1],admin={'X-Pickwise-Admin':csrf};
+  assert.equal((await post({})).status,403);assert.equal((await post({},admin)).status,403);assert.equal(count,0);
+  await fetch(url+'/admin/credits',{method:'POST',headers:{'Content-Type':'application/json',...admin},body:JSON.stringify({confirmed:true})});
+  const ok=await post({},admin);assert.equal(ok.status,200);assert.equal((await ok.json()).ok,true);assert.equal(count,1);
+  fail=true;const bad=await post({},admin);assert.equal(bad.status,503);assert.match((await bad.json()).error,/HTTP 503.*JSON detail.*Direct routing not enabled/);assert.equal(count,2);
+  const page=await (await fetch(url)).text();assert.match(page,/Direct routing not enabled/);assert.doesNotMatch(page,/fixture-oauth-token|fixture-refresh/);
+ }finally{b.close();await new Promise<void>(r=>b.server.close(()=>r()));await v.close();}
+});

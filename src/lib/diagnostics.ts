@@ -8,7 +8,7 @@ export function decisionCounts(photos:Photo[],decisions:Record<string,Decision>)
 }
 // Intentionally excludes errors, photo identifiers, filenames, dates, conversations and rule text.
 export function diagnosticReport(run:AnalysisRun|undefined,photos:Photo[],decisions:Record<string,Decision>){
- if(!run)return {app:'Pickwise',version:'1.4.0',run:null,counts:decisionCounts(photos,decisions)};
+ if(!run)return {app:'Pickwise',version:'1.4.1',run:null,counts:decisionCounts(photos,decisions)};
  const {error:_error,startedAt:_startedAt,...counts}=run;
- return {app:'Pickwise',version:'1.4.0',run:counts,counts:decisionCounts(photos,decisions)};
+ return {app:'Pickwise',version:'1.4.1',run:counts,counts:decisionCounts(photos,decisions)};
 }
