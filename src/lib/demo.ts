@@ -11,4 +11,4 @@ const entries=[
   ['people.jpg',require('../../assets/demo/people.jpg'),'people','keep','인물·추억 사진 보호 대상으로 보관함.'],
 ] as const;
 export async function demoPhotos():Promise<Photo[]> {return Promise.all(entries.map(async(e,i)=>({id:`demo-${i}`,uri:await demoUri(e[1]),filename:e[0],width:i>=4?i===6?512:640:480,height:i>=4?i===6?384:480:640,createdAt:Date.parse('2026-09-03T12:00:00+09:00'),source:'demo' as const})));}
-export const DEMO_ANALYSES:Analysis[]=entries.map((e,i)=>({id:`demo-${i}`,category:e[2],proposal:e[3],reason:e[4]}));
+export const DEMO_ANALYSES:Analysis[]=entries.map((e,i)=>({id:`demo-${i}`,category:e[2],proposal:e[3],reason:e[4],deleteRuleIds:[],protectRuleIds:[]}));

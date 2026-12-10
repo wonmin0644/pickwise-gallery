@@ -72,6 +72,9 @@ export async function deletePhotos(photos:Photo[]) {
 export async function saveApiKey(key:string) {if(key) await SecureStore.setItemAsync('pickwise-api-key',key);else await SecureStore.deleteItemAsync('pickwise-api-key');}
 export async function loadApiKey() {return await SecureStore.getItemAsync('pickwise-api-key')||'';}
 export async function exportReport(content:string) {
-  const file=new File(Paths.cache,`pickwise-report-${Date.now()}.json`);file.write(content);
+  const file=new File(Paths.cache,`pickwise-report-${Date.now()}.json`);await file.write(content);
   if(await Sharing.isAvailableAsync()) await Sharing.shareAsync(file.uri,{mimeType:'application/json',UTI:'public.json'});
 }
+
+export async function loadPolicy():Promise<unknown>{const file=new File(Paths.document,'pickwise-policy-v2.json');return file.exists?JSON.parse(await file.text()):null;}
+export async function savePolicy(content:string){await new File(Paths.document,'pickwise-policy-v2.json').write(content);}

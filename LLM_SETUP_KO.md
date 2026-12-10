@@ -24,7 +24,7 @@
 3. **프로젝트 준비.** https://github.com/wonmin0644/pickwise-gallery/archive/refs/heads/main.zip 을 받거나, 저장소의 Code → Download ZIP을 사용함. 사용자 작업을 덮어쓰지 않는 새 폴더에 압축을 풀고 `package.json`, `setup-windows.cmd`, `start-windows.cmd`를 확인함. ZIP 내부에서 실행하지 않음.
 4. **iPhone 준비.** https://apps.apple.com/kr/app/expo-go/id982107779 에서 Expo Go를 설치·업데이트하고 로그인하도록 안내함. 계정이 없으면 본인이 생성함. PC와 iPhone은 같은 Wi-Fi를 사용함.
 5. **PC 최초 설정.** 프로젝트 폴더에서 `setup-windows.cmd`를 실행함. 이 파일은 `npm ci` → `npx expo login` → 개발 서버 시작 순서로 진행함. 로그인은 iPhone과 같은 Expo 계정을 사용하며 비밀번호는 사용자가 공식 입력창에 직접 입력함. 다음 실행은 `start-windows.cmd`만 사용함.
-6. **QR과 데모 확인.** 실제 실행 로그의 QR을 사용자가 iPhone 카메라로 열도록 안내함. 명령창을 켜 둔 채 **예제 보관함 체험 → 예제 분석 시작**을 실행함. 사진 8장과 보관·정리 후보·확인 필요, 유사 그룹 화면을 확인함. 폰을 직접 볼 수 없으면 사용자 확인을 기다리고, 네가 확인한 것처럼 보고하지 않음.
+6. **QR과 데모 확인.** 실제 실행 로그의 QR을 사용자가 iPhone 카메라로 열도록 안내함. 명령창을 켜 둔 채 **예제 보관함 체험 → 예제 기준 적용해 보기**을 실행함. 사진 8장과 보관·정리 후보·확인 필요, 유사 그룹 화면을 확인함. 폰을 직접 볼 수 없으면 사용자 확인을 기다리고, 네가 확인한 것처럼 보고하지 않음.
 
 스크립트를 실행할 수 없지만 터미널은 가능한 경우 프로젝트 폴더에서 `npm ci`를 완료한 뒤, `npx expo login`을 별도로 실행함. 사용자의 로그인이 끝난 후 `npx expo start --lan`을 실행함. 로그인 입력 중 다음 명령을 붙여 넣지 않음. 개발 서버는 QR 접속이 끝날 때까지 유지함.
 
