@@ -1,4 +1,4 @@
-import {Photo,normalizePolicy,validateAnalyses} from '../src/lib/core';
+import {Photo,normalizePolicy,completeAnalyses} from '../src/lib/core';
 import {analysisRequest,parseResponse} from '../src/lib/llm';
 import {Fetch,PublicError,RESOURCE} from './oauth';
 export type Model={slug:string;display_name:string};
@@ -44,7 +44,9 @@ export async function completedResponse(response:Response){
 export async function analyzeWithPlan(raw:unknown,accessToken:string,models:Model[],signal:AbortSignal,fetcher:Fetch=fetch){
  const {photos,images,policy,model}=validatedBatch(raw);
  if(!models.some(m=>m.slug===model))throw new PublicError('이 계정에 없는 모델임. 연결 상태와 모델 목록을 새로 확인해 주세요.');
- const response=await fetcher(RESOURCE+'/responses',{method:'POST',headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},body:JSON.stringify(analysisRequest(photos,images,policy,model)),redirect:'error',signal});
+ const aliases=photos.map((p,i)=>({...p,id:`P${String(i+1).padStart(3,'0')}`})),aliasImages=Object.fromEntries(aliases.map((p,i)=>[p.id,images[photos[i].id]]));
+ const response=await fetcher(RESOURCE+'/responses',{method:'POST',headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},body:JSON.stringify(analysisRequest(aliases,aliasImages,policy,model)),redirect:'error',signal});
  if(!response.ok){const body=await response.json().catch(()=>({}));throw upstreamError(response.status,body,response.headers.get('x-request-id'));}
- const result=parseResponse(await completedResponse(response));return {items:validateAnalyses(result,photos.map(p=>p.id))};
+ const completed=await completedResponse(response);
+ try{const result=parseResponse(completed),items=completeAnalyses(result,aliases.map(p=>p.id));return {items:items.map(a=>({...a,id:photos[aliases.findIndex(p=>p.id===a.id)].id}))};}catch(e){throw new PublicError(e instanceof Error?e.message:'AI 응답 적용 실패',502,'invalid_ai_response');}
 }

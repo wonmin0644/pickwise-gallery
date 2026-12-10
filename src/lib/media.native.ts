@@ -7,6 +7,7 @@ import * as Sharing from 'expo-sharing';
 import {Asset} from 'expo-asset';
 import {decode} from 'jpeg-js';
 import {toByteArray} from 'base64-js';
+import {prepareWith} from './preparation';
 import {Photo,Decision,nativeDeletionIds,pixelFingerprint,dateRange,isInDateRange} from './core';
 
 async function permission() {
@@ -47,22 +48,12 @@ export async function pickPhotos() {
 export async function demoUri(module:number) {
   const a=Asset.fromModule(module);await a.downloadAsync();return a.localUri||a.uri;
 }
-export async function preparePhoto(photo:Photo) {
-  let uri=photo.uri;let favorite=photo.favorite;let livePhoto=photo.livePhoto;
-  if(photo.assetId) {
-    const info=await Library.getAssetInfoAsync(photo.assetId,{shouldDownloadFromNetwork:true});
-    uri=info.localUri||info.uri;favorite=info.isFavorite;
-    livePhoto=info.mediaSubtypes?.includes('livePhoto');
-  }
-  const full=new File(uri);const bytes=full.exists?full.size:photo.bytes;
-  const digest=full.exists?full.md5:undefined;
-  const tinyContext=ImageManipulator.manipulate(uri);tinyContext.resize({width:9,height:8});
-  const tinyImage=await tinyContext.renderAsync();const tiny=await tinyImage.saveAsync({format:SaveFormat.JPEG,compress:1,base64:true});
-  const rgba=decode(toByteArray(tiny.base64!),{useTArray:true});
-  const context=ImageManipulator.manipulate(uri);context.resize({width:Math.min(photo.width,768)});
-  const image=await context.renderAsync();const thumb=await image.saveAsync({format:SaveFormat.JPEG,compress:.65,base64:true});
-  return {photo:{...photo,uri,bytes,digest:digest||undefined,favorite,livePhoto,...pixelFingerprint(rgba.data)},image:`data:image/jpeg;base64,${thumb.base64}`};
-}
+export async function preparePhoto(photo:Photo){return prepareWith(photo,{
+ metadata:async p=>{if(!p.assetId)return {};const info=await Library.getAssetInfoAsync(p.assetId,{shouldDownloadFromNetwork:true});return {uri:info.localUri||info.uri,favorite:info.isFavorite??p.favorite,livePhoto:info.mediaSubtypes?.includes('livePhoto')};},
+ thumbnail:async p=>{const context=ImageManipulator.manipulate(p.uri);context.resize({width:Math.min(p.width||768,768)});const rendered=await context.renderAsync();const thumb=await rendered.saveAsync({format:SaveFormat.JPEG,compress:.65,base64:true});if(!thumb.base64)throw new Error('이미지 처리기가 축소본을 반환하지 않았음.');return `data:image/jpeg;base64,${thumb.base64}`;},
+ fileInfo:async p=>{const file=new File(p.uri);return file.exists?{bytes:file.size,digest:file.md5||undefined}:{};},
+ fingerprint:async p=>{const context=ImageManipulator.manipulate(p.uri);context.resize({width:9,height:8});const rendered=await context.renderAsync();const tiny=await rendered.saveAsync({format:SaveFormat.JPEG,compress:1,base64:true});if(!tiny.base64)throw new Error('지문용 축소본 없음.');const rgba=decode(toByteArray(tiny.base64),{useTArray:true});return pixelFingerprint(rgba.data);}
+ });}
 export async function deletePhotos(photos:Photo[],decisions:Record<string,Decision>={}) {
   const ids=nativeDeletionIds(photos,decisions);
   // Re-fetch immediately before deleting; favorites may have changed since analysis.

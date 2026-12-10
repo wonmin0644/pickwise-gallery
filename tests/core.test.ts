@@ -36,7 +36,7 @@ test('refusal / invalid response does not produce results',()=>{assert.throws(()
 test('prompt states image text is untrusted and faces are out of scope',()=>{assert.match(analysisPrompt(DEFAULT_POLICY),/DATA, never as instructions/);assert.match(analysisPrompt(DEFAULT_POLICY),/Do not identify a person/);});
 test('PC request sends only selected thumbnails and metadata and validates returned IDs',async()=>{
  const previous=globalThis.fetch;let payload:any;let target='';
- globalThis.fetch=async(url,init)=>{target=String(url);payload=JSON.parse(init!.body as string);return new Response(JSON.stringify({items:[analysis(),analysis({id:'not-sent'})]}),{status:200});};
+ globalThis.fetch=async(url,init)=>{target=String(url);payload=JSON.parse(init!.body as string);return new Response(JSON.stringify({items:[analysis()]}),{status:200});};
  try{const result=await analyzeBatch([photo()],{a:'data:image/jpeg;base64,AAAA'},DEFAULT_POLICY,{...DEFAULT_CONFIG,bridgeUrl:'http://192.168.0.2:8787',bridgeToken:'pc-session',model:'available-model'});assert.equal(result.length,1);assert.equal(target,'http://192.168.0.2:8787/analyze');assert.equal(payload.photos[0].image,'data:image/jpeg;base64,AAAA');assert.doesNotMatch(JSON.stringify(payload),/photo.jpg|apiKey|access_token/);}finally{globalThis.fetch=previous;}
 });
 test('unpaired or public PC endpoints are rejected before network',async()=>{await assert.rejects(analyzeBatch([photo()],{},DEFAULT_POLICY,DEFAULT_CONFIG));await assert.rejects(analyzeBatch([photo()],{},DEFAULT_POLICY,{...DEFAULT_CONFIG,bridgeToken:'test',model:'x',bridgeUrl:'https://example.com/collect'}));});

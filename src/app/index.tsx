@@ -5,15 +5,16 @@ import {Shell,Card,SectionTitle,Button,Badge,Icon,Busy,Confirm,PhotoViewer,C,s} 
 import {useGallery} from '../state/Gallery';
 import {enabledRules,requiresAi} from '../lib/core';
 import {PolicyEditor} from '../components/PolicyEditor';
+import {AnalysisDiagnostics} from '../components/AnalysisDiagnostics';
 import {PhotoSource} from '../components/PhotoSource';
 export default function Home(){
  const g=useGallery(),[consent,setConsent]=useState(false),[view,setView]=useState<string|null>(null),[forceDemoAi,setForceDemoAi]=useState(false);const wide=useWindowDimensions().width>760;
- const ai=requiresAi(g.policy);const canAnalyze=g.photos.length>0&&!g.busy&&g.policyReady&&enabledRules(g.policy.deleteRules).length>0;
+ const ai=requiresAi(g.policy);const canAnalyze=g.photos.length>0&&!g.busy&&!g.coachBusy&&g.policyReady&&enabledRules(g.policy.deleteRules).length>0;
  async function start(forceAi=false){setConsent(false);const ok=await g.analyze(forceAi);if(ok)router.navigate('/review');}
  function requestAnalysis(forceAi=false){setForceDemoAi(forceAi);const live=forceAi||!g.isDemo&&ai;if(live&&(!g.config.bridgeToken||!g.config.model)){g.setNotice('설정에서 PC 연결 코드를 입력하고 ChatGPT 로그인 상태를 확인해 주세요.');router.navigate('/settings');return;}if(!live)void start();else setConsent(true);}
 
  return <Shell><View style={{backgroundColor:C.navy,borderRadius:25,padding:wide?34:25,overflow:'hidden'}}><View style={{flexDirection:wide?'row':'column',gap:24,alignItems:wide?'center':undefined}}><View style={{flex:1}}><Badge text="PHOTO CLEANUP, YOUR WAY" tone="primary"/><Text style={{fontSize:wide?38:30,lineHeight:wide?48:40,color:'white',fontWeight:'800',letterSpacing:-1.2,marginTop:17}}>사진 정리는 가볍게,{`\n`}선택은 내 뜻대로.</Text><Text style={{color:'#bfc9e1',fontSize:15,lineHeight:25,marginTop:13}}>내 기준을 말하면 AI가 후보를 찾아요.{`\n`}애매한 순간은 함께 확인하고 남겨요.</Text><View style={{flexDirection:'row',gap:8,marginTop:22,flexWrap:'wrap'}}><Button label="예제 보관함 체험" icon="play-circle-outline" onPress={g.loadDemo} disabled={g.busy} small/><Button label="사용 설정" kind="secondary" icon="key-outline" onPress={()=>router.navigate('/settings')} small/></View></View><View style={{width:wide?280:'100%',padding:20,borderRadius:18,backgroundColor:'#2a3755'}}><Icon name="albums-outline" color="#a6b5ff" size={34}/><Text style={{fontSize:18,color:'white',fontWeight:'700',marginTop:13}}>지우기 전에, 한 번 더.</Text><Text style={{fontSize:13,lineHeight:22,color:'#c3cde4',marginTop:8}}>정리 이유를 확인하고{`\n`}남길 사진은 직접 골라요.</Text><View style={{flexDirection:'row',gap:7,marginTop:16}}><Badge text="보관" tone="green"/><Badge text="정리 후보" tone="red"/><Badge text="확인 필요" tone="amber"/></View></View></View></View>
- <Busy/>
+ <Busy/><AnalysisDiagnostics/><View style={{marginTop:14}}><Button label="AI와 대화로 정리 기준 조정" kind="secondary" icon="chatbubbles-outline" onPress={()=>router.navigate('/coach')}/></View>
  <SectionTitle title="어떤 사진을 정리할까요?" description="먼저 사진을 불러오고 정리 기준을 골라 주세요."/>
  <Card><View style={{flexDirection:wide?'row':'column',gap:10}}><View style={{flex:1}}><Button label={Platform.OS==='web'?'사진 파일 선택':'사진 직접 선택'} icon="images-outline" onPress={g.pick} disabled={g.busy}/></View></View><Text style={s.caption}>{Platform.OS==='web'?'웹은 평가용 체험 화면이에요. iPhone 원본 삭제는 Expo Go에서 지원해요.':'사진 접근 권한은 필요한 범위만 허용할 수 있어요. Live Photo도 포함해요.'}</Text>
  <PhotoSource/>
