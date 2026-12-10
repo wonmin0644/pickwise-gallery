@@ -8,6 +8,7 @@ import {Asset} from 'expo-asset';
 import {decode} from 'jpeg-js';
 import {toByteArray} from 'base64-js';
 import {prepareWith} from './preparation';
+import {collectPhotoPages,PageSelectionOptions} from './photoPages';
 import {Photo,Decision,nativeDeletionIds,pixelFingerprint,dateRange,isInDateRange} from './core';
 
 async function permission() {
@@ -20,18 +21,14 @@ async function fromAsset(a:Library.Asset,index:number):Promise<Photo> {
   const info=await Library.getAssetInfoAsync(a.id,{shouldDownloadFromNetwork:false});
   return {id:`photo-${index}-${a.id}`,assetId:a.id,uri:info.localUri||a.uri,filename:a.filename,width:a.width,height:a.height,createdAt:a.creationTime,favorite:info.isFavorite,livePhoto:info.mediaSubtypes?.includes('livePhoto'),protected:false,source:'library'};
 }
-async function queryPhotos(limit:number,range?:ReturnType<typeof dateRange>){
+async function queryPhotos(limit:number,range:ReturnType<typeof dateRange>|undefined,options:PageSelectionOptions){
  const p=await permission();
- const result=await Library.getAssetsAsync({first:Math.max(1,Math.min(100,limit)),mediaType:['photo'],sortBy:[[Library.SortBy.creationTime,false]],...(range?{createdAfter:range.startMs-1,createdBefore:range.endExclusiveMs}:{})});
- const photos:Photo[]=[];let skipped=0;
- for(const [i,a] of result.assets.entries()){
-  if(range&&!isInDateRange(a.creationTime,range))continue;
-  try{photos.push(await fromAsset(a,i));}catch{skipped++;}
- }
- return {photos,note:`${p.accessPrivileges==='limited'?'선택 허용한 사진 안에서만 검색함. ':''}${skipped?`${skipped}장은 읽지 못해 제외함. `:''}${result.hasNextPage?'해당 범위에 사진이 더 있어 최신 '+limit+'장만 불러왔음. 기간을 나눠 이어서 정리할 수 있음. ':''}Live Photo도 사진으로 분석함. 즐겨찾기는 자동 보관하며 결과에서 직접 후보로 바꿀 수 있음.`};
+ const result=await collectPhotoPages(limit,options,after=>Library.getAssetsAsync({first:100,...(after?{after}:{}),mediaType:['photo'],sortBy:[[Library.SortBy.creationTime,false]],...(range?{createdAfter:range.startMs-1,createdBefore:range.endExclusiveMs}:{})}),fromAsset,a=>!range||isInDateRange(a.creationTime,range));
+ const {photos,excluded,unavailable,hasMore,limited}=result;
+ return {photos,note:`${p.accessPrivileges==='limited'?'선택 허용한 사진 안에서만 검색함. ':''}${excluded?`이전 보관 기록 ${excluded}장을 제외했음. `:''}${unavailable?`${unavailable}장은 읽지 못해 제외함. `:''}${limited?'한 번의 검색 범위 제한에 도달했음. 촬영 기간을 좁혀 이어서 불러와 주세요. ':!photos.length?'현재 범위에서 새로 불러올 사진이 없음. ':hasMore?'남은 사진이 더 있음. 이번 사진을 정리한 뒤 같은 범위에서 이어갈 수 있음. ':''}${photos.length}장 불러옴. Live Photo도 사진으로 분석함.`};
 }
-export async function recentPhotos(limit=30){return queryPhotos(limit);}
-export async function photosInRange(start:string,end:string,limit=100){return queryPhotos(limit,dateRange(start,end));}
+export async function recentPhotos(limit=30,options:PageSelectionOptions={}){return queryPhotos(limit,undefined,options);}
+export async function photosInRange(start:string,end:string,limit=100,options:PageSelectionOptions={}){return queryPhotos(limit,dateRange(start,end),options);}
 export async function pickPhotos() {
   await permission();
   const result=await Picker.launchImageLibraryAsync({mediaTypes:['images'],allowsMultipleSelection:true,selectionLimit:100,quality:1,exif:false});
@@ -75,3 +72,11 @@ export async function exportReport(content:string) {
 
 export async function loadPolicy():Promise<unknown>{const current=new File(Paths.document,'pickwise-policy-v3.json'),old=new File(Paths.document,'pickwise-policy-v2.json');const file=current.exists?current:old;return file.exists?JSON.parse(await file.text()):null;}
 export async function savePolicy(content:string){await new File(Paths.document,'pickwise-policy-v3.json').write(content);}
+
+export async function loadKeepMemory():Promise<unknown>{
+ const file=new File(Paths.document,'pickwise-kept-v1.json');return file.exists?JSON.parse(await file.text()):null;
+}
+export async function saveKeepMemory(content:string){
+ const current=new File(Paths.document,'pickwise-kept-v1.json'),temp=new File(Paths.document,'pickwise-kept-v1.tmp');
+ await temp.write(content);await temp.move(current,{overwrite:true});
+}

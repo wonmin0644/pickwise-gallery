@@ -4,11 +4,15 @@ import {Photo,Policy,Decision,Group,Choice,clonePolicy,normalizePolicy,canAnalyz
 import {LlmConfig,DEFAULT_CONFIG,analyzeBatch,bridgeRequest,bridgeUrl,BridgeStatus,ChatGptModel} from '../lib/llm';
 import {demoPhotos,DEMO_ANALYSES} from '../lib/demo';
 import * as Media from '../lib/media';
+import {KeepMemoryStore} from '../lib/keepMemory';
+import {PageSelectionOptions} from '../lib/photoPages';
 import {safeError} from '../lib/preparation';
 import {AnalysisRun,decisionCounts,diagnosticReport} from '../lib/diagnostics';
 import {CoachMessage,CoachDraft,materializeDraft,validateCoachResult,policySnapshot,canApplyProposal,policyDiff} from '../lib/coach';
 
 function useGalleryState(){
+ const [keepStore]=useState(()=>new KeepMemoryStore(Media.loadKeepMemory,Media.saveKeepMemory));
+ const [keepMemory,setKeepMemory]=useState(()=>keepStore.snapshot());
  const [photos,setPhotos]=useState<Photo[]>([]),[decisions,setDecisions]=useState<Record<string,Decision>>({});
  const [groups,setGroups]=useState<Group[]>([]),[resolvedGroups,setResolvedGroups]=useState<string[]>([]);
  const [policy,setPolicyState]=useState<Policy>(()=>clonePolicy()),[policyReady,setPolicyReady]=useState(false),[config,setConfig]=useState<LlmConfig>({...DEFAULT_CONFIG});
@@ -30,6 +34,8 @@ function useGalleryState(){
   return()=>{active=false;abort.current?.abort();coachAbort.current?.abort();};
  },[]);
  useEffect(()=>{if(policyReady){const content=JSON.stringify(policy);policyWrites.current=policyWrites.current.then(()=>Media.savePolicy(content)).catch(()=>setError('기준을 기기에 저장하지 못했음. 저장 공간·브라우저 설정을 확인해 주세요.'));}},[policy,policyReady]);
+ useEffect(()=>{const unsubscribe=keepStore.subscribe(setKeepMemory);void keepStore.load();return unsubscribe;},[keepStore]);
+ useEffect(()=>{if(keepMemory.ready)keepStore.remember(photos,decisions);},[photos,decisions,keepMemory.ready,keepStore]);
  const isDemo=runMode.startsWith('DEMO_');
  function setPolicy(update:React.SetStateAction<Policy>){
   if(busy)return;
@@ -42,9 +48,22 @@ function useGalleryState(){
   currentRun.current++;abort.current?.abort();setRunMode(next.length>0&&next.every(p=>p.source==='demo')?'DEMO_FIXTURES_NOT_LLM':'LIVE');setPhotos(next);setDecisions({});setGroups([]);setResolvedGroups([]);setLastRun(undefined);setApiCalls(0);setDiagnostics(undefined);setError('');setNotice(note);setDeletedCount(0);
  }
  async function loadDemo(){setBusy(true);try{reset(await demoPhotos(),'합성 예제 8장 · 기본 유형의 고정 분류로 화면을 체험함. 실제 AI·원본 삭제 없음.','합성 예제 8장');}catch(e){setError(message(e));}finally{setBusy(false);}}
- async function loadRecent(count:number){setBusy(true);setError('');try{const r=await Media.recentPhotos(count);reset(r.photos,r.note,`최근 ${count}장`);}catch(e){setError(message(e));}finally{setBusy(false);}}
- async function loadRange(start:string,end:string,count:number){setBusy(true);setError('');try{const r=await Media.photosInRange(start,end,count);reset(r.photos,r.note,`${start} ~ ${end} · 최대 ${count}장`);}catch(e){setError(message(e));}finally{setBusy(false);}}
- async function pick(){setBusy(true);setError('');try{const r=await Media.pickPhotos();if(r.length)reset(r,Platform.OS==='web'?'웹 체험 · 파일만 분석하며 iPhone 원본 삭제는 지원하지 않음.':'Live Photo도 포함함. 즐겨찾기는 자동 보관하지만 결과에서 직접 바꿀 수 있음.','직접 선택한 사진');}catch(e){setError(message(e));}finally{setBusy(false);}}
+ async function loadLibrary(count:number,range?:{start:string;end:string}){
+  if(busy)return false;const controller=new AbortController();abort.current=controller;setBusy(true);setError('');setProgress('보관 기록을 확인하는 중');
+  try{
+   const memory=await keepStore.checkpoint(photos,decisions);
+   if(controller.signal.aborted)throw new Error('사진 불러오기를 중단했음.');
+   const options:PageSelectionOptions={excludeAssetIds:memory.skipKept?new Set(memory.assetIds):undefined,signal:controller.signal,onProgress:(scanned,selected)=>setProgress(`사진 목록 ${scanned}장 확인 · 새 사진 ${selected}/${count}장`)};
+   const r=range?await Media.photosInRange(range.start,range.end,count,options):await Media.recentPhotos(count,options);
+   if(controller.signal.aborted)throw new Error('사진 불러오기를 중단했음.');
+   reset(r.photos,r.note,range?`${range.start} ~ ${range.end} · 최대 ${count}장${memory.skipKept?' · 이전 보관 제외':''}`:`최근 ${count}장${memory.skipKept?' · 이전 보관 제외':''}`);return true;
+  }catch(e){setError(message(e));return false;}finally{setBusy(false);setProgress('');}
+ }
+ async function loadRecent(count:number){return loadLibrary(count);}
+ async function loadRange(start:string,end:string,count:number){return loadLibrary(count,{start,end});}
+ async function setSkipKept(value:boolean){if(busy)return;try{await keepStore.setSkip(value);setNotice(value?'이전 보관 사진을 다음 자동 불러오기에서 제외함.':'이전 보관 사진도 자동 불러오기에 포함함. 기록은 유지됨.');}catch(e){setError(message(e));}}
+ async function clearKeepMemory(){if(busy||coachBusy)return;setBusy(true);setDecisions({});setGroups([]);setResolvedGroups([]);setLastRun(undefined);setDiagnostics(undefined);try{await keepStore.clear();setNotice('보관 제외 기록과 현재 분류를 초기화했음. 사진 원본·정리 기준은 유지되며 다음 불러오기에서 다시 검토할 수 있음.');}catch(e){setError(message(e));}finally{setBusy(false);}}
+ async function pick(){if(busy||coachBusy)return;setBusy(true);setError('');try{await keepStore.checkpoint(photos,decisions);const r=await Media.pickPhotos();if(r.length)reset(r,Platform.OS==='web'?'웹 체험 · 파일만 분석하며 iPhone 원본 삭제는 지원하지 않음.':'Live Photo도 포함함. 즐겨찾기는 자동 보관하지만 결과에서 직접 바꿀 수 있음.','직접 선택한 사진');}catch(e){setError(message(e));}finally{setBusy(false);}}
  async function analyze(forceAi=false){
   if(!photos.length||busy||coachBusy||!policyReady)return false;
   if(!canAnalyzePolicy(policy)){setError('삭제 기준을 하나 이상 켜 주세요.');return false;}
@@ -107,6 +126,7 @@ function useGalleryState(){
   const targets=deletionCandidates(photos,decisions);if(!targets.length)return;setBusy(true);setError('');
   try{
    if(!isDemo&&Platform.OS==='web')throw new Error('웹에서는 원본을 삭제할 수 없음. iPhone Expo Go에서 실행해 주세요.');
+   if(!isDemo)await keepStore.checkpoint(photos,decisions);
    const ok=isDemo?true:await Media.deletePhotos(targets,decisions);if(!ok){setNotice('iOS에서 삭제가 취소되었음.');return;}
    const ids=new Set(targets.map(p=>p.id));setPhotos(ps=>ps.filter(p=>!ids.has(p.id)));setDeletedCount(n=>n+targets.length);setGroups(gs=>gs.map(g=>({...g,photoIds:g.photoIds.filter(id=>!ids.has(id))})).filter(g=>g.photoIds.length>1));
    setNotice(isDemo?`데모 목록에서 ${targets.length}장을 제거했음. 실제 사진은 삭제되지 않았음.`:`${targets.length}장의 삭제 요청을 처리했음. 사진 앱의 최근 삭제된 항목에서 확인해 주세요. 즉시 확보된 용량을 측정한 값은 아님.`);
@@ -153,8 +173,8 @@ function useGalleryState(){
   setPolicy(coachProposal.policy);setCoachProposal(undefined);setCoachQuestions([]);setNotice('AI 기준 변경안을 적용하고 기기에 저장했음. 새 기준으로 사진을 다시 분석해 주세요. 원본은 변경되지 않았음.');return true;
  }
  function resetCoach(){if(coachBusy)return;setCoachMessages([]);setCoachQuestions([]);setCoachProposal(undefined);setCoachError('');}
- async function exportResults(){try{await Media.exportReport(JSON.stringify({app:'Pickwise',version:'1.5.0',aiConnection:'CHATGPT_PLAN_VIA_LOCAL_PC',model:config.model,selectionSummary,runMode,generatedAt:new Date().toISOString(),policy,apiRequestsAttempted:apiCalls,photos:photos.map(({id,filename,bytes,createdAt,favorite,protected:p,source})=>({id,filename,bytes,createdAt,favorite,protected:p,source,decision:decisions[id]})),groups},null,2));}catch(e){setError(message(e));}}
- return {diagnostics,exportDiagnostics,coachMessages,coachQuestions,coachBusy,coachError,coachProposal,sendCoach,applyCoachProposal,resetCoach,dismissCoachProposal:()=>setCoachProposal(undefined),stopCoach:()=>coachAbort.current?.abort(),photos,selectionSummary,sourceSelection,setSourceSelection,decisions,groups,resolvedGroups,policy,setPolicy,policyReady,config,setConfig,busy,progress,error,setError,notice,setNotice,apiCalls,lastRun,deletedCount,isDemo,runMode,loadDemo,loadRecent,loadRange,pick,analyze,stop,decide,bulkDecide,protect,resolve,recommendGroups,commitDeletion,connection,models,connectBridge,refreshConnection,disconnectBridge,selectModel,exportResults};
+ async function exportResults(){try{await Media.exportReport(JSON.stringify({app:'Pickwise',version:'1.6.0',aiConnection:'CHATGPT_PLAN_VIA_LOCAL_PC',model:config.model,selectionSummary,runMode,generatedAt:new Date().toISOString(),policy,apiRequestsAttempted:apiCalls,photos:photos.map(({id,filename,bytes,createdAt,favorite,protected:p,source})=>({id,filename,bytes,createdAt,favorite,protected:p,source,decision:decisions[id]})),groups},null,2));}catch(e){setError(message(e));}}
+ return {keepMemory,setSkipKept,clearKeepMemory,retryKeepMemory:()=>keepMemory.ready?keepStore.retrySave():keepStore.load(),diagnostics,exportDiagnostics,coachMessages,coachQuestions,coachBusy,coachError,coachProposal,sendCoach,applyCoachProposal,resetCoach,dismissCoachProposal:()=>setCoachProposal(undefined),stopCoach:()=>coachAbort.current?.abort(),photos,selectionSummary,sourceSelection,setSourceSelection,decisions,groups,resolvedGroups,policy,setPolicy,policyReady,config,setConfig,busy,progress,error,setError,notice,setNotice,apiCalls,lastRun,deletedCount,isDemo,runMode,loadDemo,loadRecent,loadRange,pick,analyze,stop,decide,bulkDecide,protect,resolve,recommendGroups,commitDeletion,connection,models,connectBridge,refreshConnection,disconnectBridge,selectModel,exportResults};
 }
 function message(e:unknown){return e instanceof Error?e.message:String(e);}
 type GalleryState=ReturnType<typeof useGalleryState>;

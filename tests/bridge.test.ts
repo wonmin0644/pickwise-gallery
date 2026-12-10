@@ -131,7 +131,7 @@ test('PC photo-free probe is CSRF gated, reports admission errors, and accepts c
  const v=await vault();signed(v.a);const b=createBridge(v.a,upstream);await new Promise<void>(r=>b.server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+(b.server.address() as {port:number}).port;
  const post=(body:unknown,headers:Record<string,string>={})=>fetch(url+'/admin/probe',{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)});
  try{
-  const html=await (await fetch(url)).text();assert.match(html,/Pickwise 1.5.0/);assert.match(html,/사진 없이 AI 연결 1회 시험/);
+  const html=await (await fetch(url)).text();assert.match(html,/Pickwise 1.6.0/);assert.match(html,/사진 없이 AI 연결 1회 시험/);
   const {Script}=await import('node:vm');new Script(html.match(/<script nonce="[^"]+">([\s\S]+)<\/script>/)![1]);
   const csrf=html.match(/const csrf="([A-Za-z0-9_-]+)"/)![1],admin={'X-Pickwise-Admin':csrf};
   assert.equal((await post({})).status,403);assert.equal((await post({},admin)).status,403);assert.equal(count,0);

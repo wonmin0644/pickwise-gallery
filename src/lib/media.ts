@@ -1,9 +1,10 @@
 // Web evaluation adapter. Browsers cannot delete iPhone Photos originals.
 import * as Picker from 'expo-image-picker';
+import {PageSelectionOptions} from './photoPages';
 import {prepareWith} from './preparation';
 import {Photo,Decision,pixelFingerprint} from './core';
-export async function recentPhotos(_limit=30):Promise<{photos:Photo[];note:string}> {throw new Error('아이폰 보관함 직접 접근은 Expo Go에서 가능함. 웹에서는 사진 파일을 선택해 주세요.');}
-export async function photosInRange(_start:string,_end:string,_limit=100):Promise<{photos:Photo[];note:string}>{throw new Error('기간별 사진 앱 검색은 iPhone Expo Go에서 가능함.');}
+export async function recentPhotos(_limit=30,_options:PageSelectionOptions={}):Promise<{photos:Photo[];note:string}> {throw new Error('아이폰 보관함 직접 접근은 Expo Go에서 가능함. 웹에서는 사진 파일을 선택해 주세요.');}
+export async function photosInRange(_start:string,_end:string,_limit=100,_options:PageSelectionOptions={}):Promise<{photos:Photo[];note:string}>{throw new Error('기간별 사진 앱 검색은 iPhone Expo Go에서 가능함.');}
 export async function pickPhotos():Promise<Photo[]> {
   const result=await Picker.launchImageLibraryAsync({mediaTypes:['images'],allowsMultipleSelection:true,selectionLimit:100,quality:1,exif:false});
   return result.canceled?[]:result.assets.map((a,i)=>({id:`import-${Date.now()}-${i}`,uri:a.uri,filename:a.fileName||`image-${i+1}.jpg`,width:a.width,height:a.height,bytes:a.fileSize,source:'import'}));
@@ -28,3 +29,6 @@ export async function exportReport(content:string) {
 
 export async function loadPolicy():Promise<unknown>{const value=localStorage.getItem('pickwise-policy-v3')||localStorage.getItem('pickwise-policy-v2');return value?JSON.parse(value):null;}
 export async function savePolicy(content:string){localStorage.setItem('pickwise-policy-v3',content);}
+
+export async function loadKeepMemory():Promise<unknown>{const value=localStorage.getItem('pickwise-kept-v1');return value?JSON.parse(value):null;}
+export async function saveKeepMemory(content:string){localStorage.setItem('pickwise-kept-v1',content);}
