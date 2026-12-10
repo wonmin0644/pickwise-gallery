@@ -143,6 +143,7 @@ npx expo export --platform ios --output-dir dist-ios
 ## 제출 자료
 
 - 코드 제출 URL: https://github.com/wonmin0644/pickwise-gallery
+- Term Video 대본은 코드 저장소에 포함하지 않으며, 확정 후 작성자에게 Word 파일로 별도 전달함.
 - [제출 체크리스트](docs/SUBMISSION_CHECKLIST.md)
 - 제출 형식: 코드 저장소 URL과 3–5분 Term Video임. 이 저장소는 코드 제출물이며 스킬 ZIP으로 제출하지 않음.
 - **최신 공지 기준 제출 마감: 2026년 12월 12일(토) 23:59임.** 이전 자료의 12월 7일 안내를 정정함.
