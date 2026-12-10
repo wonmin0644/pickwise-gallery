@@ -1,6 +1,6 @@
 @echo off
 setlocal
-if not exist "%~dp0files\bridge\upstream.ts" (
+if not exist "%~dp0files\src\lib\keepMemory.ts" (
   echo Open this installer from the extracted Pickwise patch ZIP.
   echo For a full source ZIP, run start-windows.cmd in its main folder instead.
   pause
