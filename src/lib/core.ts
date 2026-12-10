@@ -8,9 +8,11 @@ export type Photo = {
 };
 export type Rule = {id:string; name:string; text:string; enabled:boolean; kind:'content'|'duplicates'; template?:'temporary'|'screenshots'|'documents'|'people'|'clutter'};
 export type CleanupLevel='cleanup'|'balanced'|'conservative';
-export type Policy = {schemaVersion:3; cleanupLevel:CleanupLevel; deleteRules:Rule[]; protectRules:Rule[]; instruction:string; protectRecent:boolean; ageDays:number};
-export type Analysis = {id:string; category:Category; proposal:Choice; reason:string; deleteRuleIds:string[]; protectRuleIds:string[]};
-export type ReviewCause='image_unreadable'|'not_analyzed'|'invalid_ai_response'|'no_rule_match'|'ai_review'|'duplicate_selection'|'missing_date'|'source_unavailable';
+export type ReviewMode='delete_matches'|'keep_first';
+export const MODE_NAMES:Record<ReviewMode,string>={delete_matches:'삭제 조건 찾기',keep_first:'남길 조건만 선별'};
+export type Policy = {schemaVersion:3;reviewMode?:ReviewMode; cleanupLevel:CleanupLevel; deleteRules:Rule[]; protectRules:Rule[]; instruction:string; protectRecent:boolean; ageDays:number};
+export type Analysis = {id:string; category:Category; proposal:Choice; reason:string; deleteRuleIds:string[]; protectRuleIds:string[];readable?:boolean};
+export type ReviewCause='ai_unreadable'|'image_unreadable'|'not_analyzed'|'invalid_ai_response'|'no_rule_match'|'ai_review'|'duplicate_selection'|'missing_date'|'source_unavailable';
 export type Decision = {choice:Choice; reason:string; category:Category; manuallySet?:boolean; protectedByRule?:boolean;overrideProtection?:boolean;reviewCause?:ReviewCause};
 export type Group = {id:string; photoIds:string[]; kind:'exact'|'similar'};
 export const CATEGORIES:Category[]=['shopping','parking','event','receipt','research','document','people','landscape','other'];
@@ -18,7 +20,7 @@ export const CATEGORY_NAMES:Record<Category,string>={shopping:'쇼핑·메뉴',p
 export const LEVEL_NAMES:Record<CleanupLevel,string>={cleanup:'정리 우선',balanced:'균형',conservative:'보수적'};
 export const LEVEL_INSTRUCTIONS:Record<CleanupLevel,string>={cleanup:'용량 정리를 우선해 줘. 선택한 삭제 기준에 해당하면 미래에 쓸 수도 있다는 이유만으로 보류하지 말고 삭제 후보로 골라 줘.',balanced:'삭제 기준에 맞는 일회성 사진을 후보로 골라 줘. 의미 있는 자료와 추억은 보관해 줘.',conservative:'필요 여부가 애매한 사진은 확인 필요로 남겨 줘.'};
 const LEGACY_SCREENSHOT_TEXT='한 번 확인한 뒤 다시 쓸 필요가 없는 화면 캡처. 앞으로의 필요성이 애매하면 확인 필요로 남김';
-export const DEFAULT_POLICY:Policy={schemaVersion:3,cleanupLevel:'cleanup',deleteRules:[
+export const DEFAULT_POLICY:Policy={schemaVersion:3,reviewMode:'delete_matches',cleanupLevel:'cleanup',deleteRules:[
  {id:'delete-temporary',name:'일회성 사진',text:'다시 쓸 필요가 없는 쇼핑 행사·메뉴, 과거 주차 위치, 이미 지난 일정 안내 사진',enabled:true,kind:'content',template:'temporary'},
  {id:'delete-screenshots',name:'불필요한 캡처',text:'일회성 화면 캡처, 지난 일정·쿠폰·배송·주차·쇼핑 안내 등 보관 가치가 낮은 화면 저장본',enabled:true,kind:'content',template:'screenshots'},
  {id:'delete-clutter',name:'실수·품질 낮은 사진',text:'실수로 찍힌 사진, 내용 없는 화면, 심한 흔들림·초점·노출 실패 등 보관 가치가 낮은 사진',enabled:true,kind:'content',template:'clutter'},
@@ -29,7 +31,9 @@ export const DEFAULT_POLICY:Policy={schemaVersion:3,cleanupLevel:'cleanup',delet
  instruction:LEVEL_INSTRUCTIONS.cleanup,protectRecent:false,ageDays:30};
 export function clonePolicy(p:Policy=DEFAULT_POLICY):Policy{return {...p,deleteRules:p.deleteRules.map(r=>({...r})),protectRules:p.protectRules.map(r=>({...r}))};}
 export function enabledRules(rules:Rule[]){return rules.filter(r=>r.enabled&&r.text.trim());}
-export function requiresAi(p:Policy){return enabledRules(p.deleteRules).some(r=>r.kind==='content')||enabledRules(p.protectRules).length>0;}
+export function keepFirst(p:Policy){return p.reviewMode==='keep_first';}
+export function canAnalyzePolicy(p:Policy){return keepFirst(p)||enabledRules(p.deleteRules).length>0;}
+export function requiresAi(p:Policy){return keepFirst(p)||enabledRules(p.deleteRules).some(r=>r.kind==='content')||enabledRules(p.protectRules).length>0;}
 export function wantsDuplicates(p:Policy){return enabledRules(p.deleteRules).some(r=>r.kind==='duplicates');}
 export function newRule():Rule{return {id:`custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,9)}`,name:'',text:'',enabled:true,kind:'content'};}
 export function normalizePolicy(raw:unknown):Policy{
@@ -47,14 +51,14 @@ export function normalizePolicy(raw:unknown):Policy{
  }
  const deleteRules=rules(v.deleteRules),protectRules=rules(v.protectRules,true);
  if(migrating&&!deleteRules.some(r=>r.id==='delete-clutter')&&deleteRules.length<20)deleteRules.push({...DEFAULT_POLICY.deleteRules.find(r=>r.id==='delete-clutter')!});
- return {schemaVersion:3,cleanupLevel:['cleanup','balanced','conservative'].includes(String(v.cleanupLevel))?v.cleanupLevel as CleanupLevel:'cleanup',deleteRules,protectRules,instruction:typeof v.instruction==='string'?migrating&&v.instruction===LEVEL_INSTRUCTIONS.conservative?LEVEL_INSTRUCTIONS.cleanup:v.instruction.slice(0,1800):'',protectRecent:migrating?false:v.protectRecent===true,ageDays:typeof v.ageDays==='number'&&Number.isFinite(v.ageDays)?Math.max(1,Math.min(3650,Math.round(v.ageDays))):30};
+ return {schemaVersion:3,reviewMode:v.reviewMode==='keep_first'?'keep_first':'delete_matches',cleanupLevel:['cleanup','balanced','conservative'].includes(String(v.cleanupLevel))?v.cleanupLevel as CleanupLevel:'cleanup',deleteRules,protectRules,instruction:typeof v.instruction==='string'?migrating&&v.instruction===LEVEL_INSTRUCTIONS.conservative?LEVEL_INSTRUCTIONS.cleanup:v.instruction.slice(0,1800):'',protectRecent:migrating?false:v.protectRecent===true,ageDays:typeof v.ageDays==='number'&&Number.isFinite(v.ageDays)?Math.max(1,Math.min(3650,Math.round(v.ageDays))):30};
 }
 function templateMatches(r:Rule,c:Category){return r.template==='documents'?['receipt','research','document'].includes(c):r.template==='people'?c==='people':r.template==='temporary'||r.template==='screenshots'?['shopping','parking','event'].includes(c):false;}
 export function demoAnalysis(photo:Photo,base:Analysis|undefined,p:Policy):Analysis|undefined{
  if(!base)return undefined;
  // Demo categories are fixtures, never pretend to interpret edited natural language.
  if([...enabledRules(p.deleteRules).filter(r=>r.kind==='content'),...enabledRules(p.protectRules)].some(r=>!r.template))return undefined;
- return {...base,deleteRuleIds:enabledRules(p.deleteRules).filter(r=>r.kind==='content'&&templateMatches(r,base.category)).map(r=>r.id),protectRuleIds:enabledRules(p.protectRules).filter(r=>templateMatches(r,base.category)).map(r=>r.id)};
+ return {...base,readable:true,deleteRuleIds:enabledRules(p.deleteRules).filter(r=>r.kind==='content'&&templateMatches(r,base.category)).map(r=>r.id),protectRuleIds:enabledRules(p.protectRules).filter(r=>templateMatches(r,base.category)).map(r=>r.id)};
 }
 export function hamming(a: string,b: string): number {
   if(a.length !== b.length || !a.length) return Infinity;
@@ -95,8 +99,9 @@ export function validateAnalyses(raw:unknown,allowedIds:string[]):Analysis[]{
  for(const x of (raw as {items:unknown[]}).items){
   if(!x||typeof x!=='object')continue;const v=x as Record<string,unknown>;
   if(typeof v.id!=='string'||!ids.has(v.id)||seen.has(v.id)||!CATEGORIES.includes(v.category as Category)||!['keep','remove','review'].includes(v.proposal as string)||typeof v.reason!=='string'||!v.reason.trim())continue;
+  if(v.readable!==undefined&&typeof v.readable!=='boolean')continue;
   if(!Array.isArray(v.deleteRuleIds)||!v.deleteRuleIds.every(x=>typeof x==='string')||!Array.isArray(v.protectRuleIds)||!v.protectRuleIds.every(x=>typeof x==='string'))continue;
-  seen.add(v.id);result.push({id:v.id,category:v.category as Category,proposal:v.proposal as Choice,reason:v.reason.slice(0,300),deleteRuleIds:[...new Set(v.deleteRuleIds as string[])],protectRuleIds:[...new Set(v.protectRuleIds as string[])]});
+  seen.add(v.id);result.push({id:v.id,category:v.category as Category,proposal:v.proposal as Choice,reason:v.reason.slice(0,300),deleteRuleIds:[...new Set(v.deleteRuleIds as string[])],protectRuleIds:[...new Set(v.protectRuleIds as string[])],...(typeof v.readable==='boolean'?{readable:v.readable}:{})});
  }return result;
 }
 export function guardedDecision(photo:Photo,a:Analysis|undefined,p:Policy,now=Date.now()):Decision{
@@ -108,10 +113,13 @@ export function guardedDecision(photo:Photo,a:Analysis|undefined,p:Policy,now=Da
   if((now-photo.createdAt)/86400000<p.ageDays)return {choice:'keep',reason:`최근 ${p.ageDays}일 이내 사진 보호`,category,protectedByRule:true};
  }
  if(!a)return {choice:'review',reason:photo.analysisError||'아직 AI 분석 결과가 없음. 이 항목은 AI가 보류한 결과가 아님.',category,protectedByRule:requiresAi(p),reviewCause:photo.analysisError?'image_unreadable':'not_analyzed'};
+ if(a.readable===false)return {choice:'review',reason:'AI가 사진 또는 보관 조건을 판독하지 못했음: '+a.reason,category,protectedByRule:true,reviewCause:'ai_unreadable'};
+ if(keepFirst(p)&&a.readable!==true)return {choice:'review',reason:'보관 조건 선별에 필요한 판독 결과가 없음. PC와 앱을 같은 버전으로 업데이트하고 다시 분석해 주세요.',category,protectedByRule:true,reviewCause:'invalid_ai_response'};
  const validDelete=enabledRules(p.deleteRules).filter(r=>r.kind==='content').map(r=>r.id),validProtect=enabledRules(p.protectRules).map(r=>r.id);
  if(a.deleteRuleIds.some(id=>!validDelete.includes(id))||a.protectRuleIds.some(id=>!validProtect.includes(id)))return {choice:'review',reason:'AI 응답에 현재 사용하지 않는 기준 ID가 있어 적용하지 않았음.',category,protectedByRule:true,reviewCause:'invalid_ai_response'};
  const protect=enabledRules(p.protectRules).find(r=>a.protectRuleIds.includes(r.id)||templateMatches(r,category));
  if(protect)return {choice:'keep',reason:`보호 기준: ${protect.name}`,category,protectedByRule:true};
+ if(keepFirst(p))return {choice:'remove',reason:'남길 조건 불일치 · 선택 범위 기본 정리 후보. AI 설명: '+a.reason,category};
  const matched=enabledRules(p.deleteRules).find(r=>r.kind==='content'&&a.deleteRuleIds.includes(r.id)&&(p.cleanupLevel==='cleanup'||!r.template||r.template==='clutter'||templateMatches(r,category)));
  if(a.proposal==='remove'||p.cleanupLevel==='cleanup'&&a.proposal==='review'&&matched){
   if(!matched)return {choice:'review',reason:'선택한 삭제 기준과의 일치가 확인되지 않았음',category,reviewCause:'no_rule_match'};
@@ -165,8 +173,9 @@ export function dateRange(start:string,end:string){
 export function isInDateRange(timestamp:number|undefined,range:{startMs:number;endExclusiveMs:number}){return typeof timestamp==='number'&&Number.isFinite(timestamp)&&timestamp>=range.startMs&&timestamp<range.endExclusiveMs;}
 
 export class AnalysisResponseError extends Error{readonly code='invalid_ai_response';}
-export function completeAnalyses(raw:unknown,ids:string[]):Analysis[]{
+export function completeAnalyses(raw:unknown,ids:string[],requireReadable=false):Analysis[]{
  let valid:Analysis[];try{valid=validateAnalyses(raw,ids);}catch{throw new AnalysisResponseError('AI 응답에 사진별 items 목록이 없어 적용하지 않았음.');}const items=(raw as {items?:unknown[]})?.items;
  if(!Array.isArray(items)||items.length!==ids.length||valid.length!==ids.length)throw new AnalysisResponseError(`AI 응답을 적용하지 않았음: 입력 ${ids.length}장 중 유효한 결과 ${valid.length}장. 누락·중복·ID 또는 응답 형식을 확인해야 함.`);
+ if(requireReadable&&valid.some(a=>typeof a.readable!=='boolean'))throw new AnalysisResponseError('남길 조건 선별 응답에 사진 판독 여부가 없음. PC와 앱을 같은 버전으로 업데이트해야 함.');
  return valid;
 }

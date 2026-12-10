@@ -1,6 +1,6 @@
 import React,{createContext,useContext,useEffect,useRef,useState} from 'react';
 import {Platform} from 'react-native';
-import {Photo,Policy,Decision,Group,Choice,clonePolicy,normalizePolicy,enabledRules,requiresAi,wantsDuplicates,demoAnalysis,isProtected,groupPhotos,guardedDecision,resolveGroup,suggestedKeptIds,deletionCandidates,manualDecision,localDateLabel} from '../lib/core';
+import {Photo,Policy,Decision,Group,Choice,clonePolicy,normalizePolicy,canAnalyzePolicy,requiresAi,wantsDuplicates,demoAnalysis,isProtected,groupPhotos,guardedDecision,resolveGroup,suggestedKeptIds,deletionCandidates,manualDecision,localDateLabel} from '../lib/core';
 import {LlmConfig,DEFAULT_CONFIG,analyzeBatch,bridgeRequest,bridgeUrl,BridgeStatus,ChatGptModel} from '../lib/llm';
 import {demoPhotos,DEMO_ANALYSES} from '../lib/demo';
 import * as Media from '../lib/media';
@@ -47,13 +47,13 @@ function useGalleryState(){
  async function pick(){setBusy(true);setError('');try{const r=await Media.pickPhotos();if(r.length)reset(r,Platform.OS==='web'?'웹 체험 · 파일만 분석하며 iPhone 원본 삭제는 지원하지 않음.':'Live Photo도 포함함. 즐겨찾기는 자동 보관하지만 결과에서 직접 바꿀 수 있음.','직접 선택한 사진');}catch(e){setError(message(e));}finally{setBusy(false);}}
  async function analyze(forceAi=false){
   if(!photos.length||busy||coachBusy||!policyReady)return false;
-  if(!enabledRules(policy.deleteRules).length){setError('삭제 기준을 하나 이상 켜 주세요.');return false;}
+  if(!canAnalyzePolicy(policy)){setError('삭제 기준을 하나 이상 켜 주세요.');return false;}
   const snapshot=clonePolicy(policy),useAi=requiresAi(snapshot)||forceAi;
   if((!isDemo||forceAi)&&useAi&&(!config.bridgeToken||!config.model)){setError('사진 내용·보호 기준을 AI로 판단하려면 설정에서 PC의 ChatGPT 연결을 확인해야 함. 중복만 로컬 비교하려면 내용 삭제 기준과 AI 보호 기준을 모두 꺼 주세요.');return false;}
   const token=++currentRun.current;abort.current=new AbortController();setBusy(true);setError('');setProgress('사진을 준비하는 중');setDecisions({});setGroups([]);setResolvedGroups([]);setLastRun(undefined);setApiCalls(0);
   setRunMode(isDemo?(forceAi?'DEMO_LIVE_AI':'DEMO_FIXTURES_NOT_LLM'):useAi?'LIVE':'LOCAL_DUPLICATES');
   const input=photos.slice(0,100),prepared:Photo[]=[],images:Record<string,string>={};
-  const run:AnalysisRun={mode:isDemo?(forceAi?'DEMO_LIVE_AI':'DEMO_FIXTURES_NOT_LLM'):useAi?'LIVE':'LOCAL_DUPLICATES',status:'running',selected:input.length,prepared:0,preparationFailed:0,optionalWarnings:0,skippedProtected:0,requestsAttempted:0,requestsCompleted:0,photosSent:0,resultsReceived:0,startedAt:new Date().toISOString()};
+  const run:AnalysisRun={reviewMode:snapshot.reviewMode,mode:isDemo?(forceAi?'DEMO_LIVE_AI':'DEMO_FIXTURES_NOT_LLM'):useAi?'LIVE':'LOCAL_DUPLICATES',status:'running',selected:input.length,prepared:0,preparationFailed:0,optionalWarnings:0,skippedProtected:0,requestsAttempted:0,requestsCompleted:0,photosSent:0,resultsReceived:0,startedAt:new Date().toISOString()};
   const updateRun=()=>{if(token===currentRun.current)setDiagnostics({...run});};updateRun();
   let values:Record<string,Decision>=Object.fromEntries(input.map(p=>[p.id,guardedDecision(p,undefined,snapshot)]));
   try{
@@ -153,7 +153,7 @@ function useGalleryState(){
   setPolicy(coachProposal.policy);setCoachProposal(undefined);setCoachQuestions([]);setNotice('AI 기준 변경안을 적용하고 기기에 저장했음. 새 기준으로 사진을 다시 분석해 주세요. 원본은 변경되지 않았음.');return true;
  }
  function resetCoach(){if(coachBusy)return;setCoachMessages([]);setCoachQuestions([]);setCoachProposal(undefined);setCoachError('');}
- async function exportResults(){try{await Media.exportReport(JSON.stringify({app:'Pickwise',version:'1.4.1',aiConnection:'CHATGPT_PLAN_VIA_LOCAL_PC',model:config.model,selectionSummary,runMode,generatedAt:new Date().toISOString(),policy,apiRequestsAttempted:apiCalls,photos:photos.map(({id,filename,bytes,createdAt,favorite,protected:p,source})=>({id,filename,bytes,createdAt,favorite,protected:p,source,decision:decisions[id]})),groups},null,2));}catch(e){setError(message(e));}}
+ async function exportResults(){try{await Media.exportReport(JSON.stringify({app:'Pickwise',version:'1.5.0',aiConnection:'CHATGPT_PLAN_VIA_LOCAL_PC',model:config.model,selectionSummary,runMode,generatedAt:new Date().toISOString(),policy,apiRequestsAttempted:apiCalls,photos:photos.map(({id,filename,bytes,createdAt,favorite,protected:p,source})=>({id,filename,bytes,createdAt,favorite,protected:p,source,decision:decisions[id]})),groups},null,2));}catch(e){setError(message(e));}}
  return {diagnostics,exportDiagnostics,coachMessages,coachQuestions,coachBusy,coachError,coachProposal,sendCoach,applyCoachProposal,resetCoach,dismissCoachProposal:()=>setCoachProposal(undefined),stopCoach:()=>coachAbort.current?.abort(),photos,selectionSummary,sourceSelection,setSourceSelection,decisions,groups,resolvedGroups,policy,setPolicy,policyReady,config,setConfig,busy,progress,error,setError,notice,setNotice,apiCalls,lastRun,deletedCount,isDemo,runMode,loadDemo,loadRecent,loadRange,pick,analyze,stop,decide,bulkDecide,protect,resolve,recommendGroups,commitDeletion,connection,models,connectBridge,refreshConnection,disconnectBridge,selectModel,exportResults};
 }
 function message(e:unknown){return e instanceof Error?e.message:String(e);}

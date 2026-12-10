@@ -1,4 +1,4 @@
-import {Photo,normalizePolicy,completeAnalyses} from '../src/lib/core';
+import {Photo,normalizePolicy,completeAnalyses,keepFirst} from '../src/lib/core';
 import {analysisRequest,parseResponse} from '../src/lib/llm';
 import {Fetch,PublicError,RESOURCE} from './oauth';
 export type Model={slug:string;display_name:string};
@@ -80,5 +80,5 @@ export async function analyzeWithPlan(raw:unknown,accessToken:string,models:Mode
  const aliases=photos.map((p,i)=>({...p,id:`P${String(i+1).padStart(3,'0')}`})),aliasImages=Object.fromEntries(aliases.map((p,i)=>[p.id,images[photos[i].id]]));
  const response=await fetcher(RESOURCE+'/responses',{method:'POST',headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json',Accept:'text/event-stream'},body:JSON.stringify(analysisRequest(aliases,aliasImages,policy,model)),redirect:'error',signal});
  const completed=await completedResponse(response);
- try{const result=parseResponse(completed),items=completeAnalyses(result,aliases.map(p=>p.id));return {items:items.map(a=>({...a,id:photos[aliases.findIndex(p=>p.id===a.id)].id}))};}catch(e){throw new PublicError(e instanceof Error?e.message:'AI 응답 적용 실패',502,'invalid_ai_response');}
+ try{const result=parseResponse(completed),items=completeAnalyses(result,aliases.map(p=>p.id),keepFirst(policy));return {items:items.map(a=>({...a,id:photos[aliases.findIndex(p=>p.id===a.id)].id}))};}catch(e){throw new PublicError(e instanceof Error?e.message:'AI 응답 적용 실패',502,'invalid_ai_response');}
 }
