@@ -129,7 +129,12 @@ npx expo export --platform ios --output-dir dist-ios
 - 코드 제출 URL: https://github.com/wonmin0644/pickwise-gallery
 - [제출 체크리스트](docs/SUBMISSION_CHECKLIST.md)
 - 제출 형식: 코드 저장소 URL과 3–5분 Term Video임. 이 저장소는 코드 제출물이며 스킬 ZIP으로 제출하지 않음.
-- 배포자료상 마감: 2026년 12월 7일(월)임. 정확한 시각과 Form 링크는 LMS 추가 공지 확인이 필요함.
+- **최신 공지 기준 제출 마감: 2026년 12월 12일(토) 23:59임.** 이전 자료의 12월 7일 안내를 정정함.
+- 제출 Form: https://docs.google.com/forms/d/e/1FAIpQLSfDydonh20gQru5iEaUASN_Rc8FFYujLb60eKDL3ov7HZ91EA/viewform (본인 Google 계정 로그인 필요).
+- 마감 전 재제출은 가능하며 최종 제출본만 공식 제출물임. 마감 뒤 제출 및 저장소 수정은 인정되지 않음.
+- Term Video는 **3–5분이며 실제 앱 실행 화면 녹화를 반드시 포함**함. 기능성(F)은 이 실행 화면을 기준으로 평가됨. 고정 예제나 자동 검사를 실제 LLM·iPhone 삭제 성공으로 표현하지 않음.
+- 동료평가: **2026년 12월 13일(일) 00:00 ~ 12월 19일(토) 23:59**. 미제출 시 총점 100점에서 20점 감점임.
+- 전공 관련성 대신 **재현성(A)**을 평가함. 다른 사람이 README·examples만으로 설치·실행할 수 있는지 확인함. [최신 공지 요약](docs/ASSIGNMENT_NOTICE_2026_12_07.md) 참고.
 
 개발에 Codex를 활용했으며, 테스트 결과와 미검증 항목을 구분해 기록함. 원본 사진이나 실제 ChatGPT 계정 분석을 확인하지 않은 상태에서 작동 성능·정확도·절약 용량을 주장하지 않음.
 
