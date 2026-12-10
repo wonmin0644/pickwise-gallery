@@ -1,0 +1,26 @@
+// Web evaluation adapter. Browsers cannot delete iPhone Photos originals.
+import * as Picker from 'expo-image-picker';
+import {Photo,pixelFingerprint} from './core';
+export async function recentPhotos(_limit=30):Promise<{photos:Photo[];note:string}> {throw new Error('아이폰 보관함 직접 접근은 Expo Go에서 가능함. 웹에서는 사진 파일을 선택해 주세요.');}
+export async function pickPhotos():Promise<Photo[]> {
+  const result=await Picker.launchImageLibraryAsync({mediaTypes:['images'],allowsMultipleSelection:true,selectionLimit:100,quality:1,exif:false});
+  return result.canceled?[]:result.assets.map((a,i)=>({id:`import-${Date.now()}-${i}`,uri:a.uri,filename:a.fileName||`image-${i+1}.jpg`,width:a.width,height:a.height,bytes:a.fileSize,source:'import'}));
+}
+export async function demoUri(module:number) {const {Asset}=await import('expo-asset');return Asset.fromModule(module).uri;}
+export async function preparePhoto(photo:Photo) {
+  const response=await fetch(photo.uri);const blob=await response.blob();
+  const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))).map(v=>v.toString(16).padStart(2,'0')).join('');
+  const image=new Image();image.src=photo.uri;await image.decode();
+  const canvas=document.createElement('canvas');canvas.width=9;canvas.height=8;
+  const ctx=canvas.getContext('2d')!;ctx.drawImage(image,0,0,9,8);const fingerprint=pixelFingerprint(ctx.getImageData(0,0,9,8).data);
+  const max=768;const scale=Math.min(1,max/image.naturalWidth);canvas.width=Math.round(image.naturalWidth*scale);canvas.height=Math.round(image.naturalHeight*scale);ctx.drawImage(image,0,0,canvas.width,canvas.height);
+  return {photo:{...photo,bytes:blob.size,digest,...fingerprint},image:canvas.toDataURL('image/jpeg',.65)};
+}
+export async function deletePhotos(_photos:Photo[]):Promise<boolean> {throw new Error('웹에서는 사진 앱 원본을 삭제할 수 없음. Expo Go의 아이폰 버전에서 실행해 주세요.');}
+// No key persistence in browser storage.
+export async function saveApiKey(_key:string) {}
+export async function loadApiKey() {return '';}
+export async function exportReport(content:string) {
+  const blob=new Blob([content],{type:'application/json'});const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');a.href=url;a.download='pickwise-report.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
